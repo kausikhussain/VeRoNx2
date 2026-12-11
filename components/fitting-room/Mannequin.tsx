@@ -1,89 +1,94 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, RotateCcw, Layers } from "lucide-react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { CheckCircle2, RotateCcw, Layers, Maximize2 } from "lucide-react";
 import { useWardrobeStore } from "@/store/wardrobeStore";
-import type { OutfitSlot, Product } from "@/types";
+import { useTryNow } from "@/components/try-now/TryNowContext";
+import { assetManifest } from "@/data/manifest";
+import type { Product } from "@/types";
 
-export function Mannequin({
-  onAnchor,
-}: {
-  onAnchor?: (slot: OutfitSlot, node: HTMLDivElement | null) => void;
-}) {
+export function Mannequin() {
+  const prefersReducedMotion = useReducedMotion();
+  const { openTryNow } = useTryNow();
+
   const outfit = useWardrobeStore((state) => state.outfit);
   const activePreviewProduct = useWardrobeStore((state) => state.activePreviewProduct);
   const setActivePreviewProduct = useWardrobeStore((state) => state.setActivePreviewProduct);
   const resetOutfit = useWardrobeStore((state) => state.resetOutfit);
 
-  // List of all currently equipped products in the look
-  const equippedProducts = Object.values(outfit).filter(Boolean) as Product[];
+  const equippedProducts = useMemo(
+    () => Object.values(outfit).filter(Boolean) as Product[],
+    [outfit]
+  );
   const hasSelection = equippedProducts.length > 0;
 
-  // Resolve target product from selection
-  const targetProduct = activePreviewProduct || (hasSelection ? equippedProducts[equippedProducts.length - 1] : null);
+  const targetProduct =
+    activePreviewProduct ||
+    (hasSelection ? equippedProducts[equippedProducts.length - 1] : null);
 
-  // Double-buffering state for seamless zero-flicker transitions
-  const [currentProduct, setCurrentProduct] = useState<Product | null>(targetProduct);
-  const [incomingProduct, setIncomingProduct] = useState<Product | null>(null);
+  // Double-buffering state (updated only in async callbacks, never sync in effect)
+  const [layerState, setLayerState] = useState<{
+    current: Product | null;
+    incoming: Product | null;
+  }>({
+    current: targetProduct,
+    incoming: null,
+  });
 
-  // Race condition tracker: ensures rapid clicks safely supersede earlier ones
   const requestIdRef = useRef(0);
+  const lastTargetIdRef = useRef<string | null>(null);
 
   useEffect(() => {
-    // Empty state (no item selected or after reset)
     if (!targetProduct) {
+      lastTargetIdRef.current = null;
       requestIdRef.current++;
-      setCurrentProduct(null);
-      setIncomingProduct(null);
       return;
     }
 
-    // Already settled on this product: no-op to avoid unnecessary re-animation
-    if (currentProduct?.id === targetProduct.id && !incomingProduct) {
+    if (lastTargetIdRef.current === targetProduct.id) {
       return;
     }
+    lastTargetIdRef.current = targetProduct.id;
 
     const reqId = ++requestIdRef.current;
-    const targetUrl = targetProduct.outfitImageUrl;
-
-    // Preload & decode image in background
-    const img = new Image();
-    img.src = targetUrl;
+    let cancelled = false;
+    const img = new window.Image();
+    img.src = targetProduct.outfitImageUrl;
 
     const onReady = () => {
-      // If a newer selection occurred while decoding, safely drop this stale request
-      if (requestIdRef.current !== reqId) return;
-
-      if (!currentProduct) {
-        // From empty state to first product: immediate display
-        setCurrentProduct(targetProduct);
-      } else {
-        // Double-buffer crossfade: current stays visible beneath, incoming fades in on top
-        setIncomingProduct(targetProduct);
-      }
+      if (cancelled || requestIdRef.current !== reqId) return;
+      setLayerState((prev) => {
+        if (!prev.current) {
+          return { current: targetProduct, incoming: null };
+        }
+        return { current: prev.current, incoming: targetProduct };
+      });
     };
 
     if (typeof img.decode === "function") {
       img.decode().then(onReady).catch(onReady);
     } else {
-      (img as HTMLImageElement).onload = onReady;
-      (img as HTMLImageElement).onerror = onReady;
+      img.onload = onReady;
+      img.onerror = onReady;
     }
-  }, [targetProduct, currentProduct, incomingProduct]);
 
-  // When incoming crossfade finishes, promote incoming to current and clear buffer
-  const handleCrossfadeComplete = () => {
-    if (incomingProduct) {
-      setCurrentProduct(incomingProduct);
-      setIncomingProduct(null);
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [targetProduct]);
 
+  const handleCrossfadeComplete = useCallback(() => {
+    setLayerState((prev) =>
+      prev.incoming ? { current: prev.incoming, incoming: null } : prev
+    );
+  }, []);
+
+  const currentProduct = targetProduct ? layerState.current || targetProduct : null;
+  const incomingProduct = targetProduct ? layerState.incoming : null;
   const activeDisplay = incomingProduct || currentProduct;
 
   return (
     <div className="studio-stage-inner">
-      {/* ── Studio Architectural Markers & Frame ──────────── */}
       <div className="studio-crosshairs" aria-hidden="true">
         <span className="ch ch-tl">+</span>
         <span className="ch ch-tr">+</span>
@@ -93,14 +98,13 @@ export function Mannequin({
 
       <AnimatePresence mode="wait">
         {!activeDisplay ? (
-          /* ── Neutral Intentional Empty State ("Build your look") ── */
           <motion.div
             key="empty-state"
             className="studio-empty-state"
-            initial={{ opacity: 0, scale: 0.98 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.98 }}
-            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="empty-silhouette-wrap">
               <svg
@@ -132,15 +136,20 @@ export function Mannequin({
             <div className="empty-copy">
               <span className="eyebrow">Virtual Fitting Studio</span>
               <h2 className="serif">Build your look</h2>
-              <p>Select any piece from Essentials to see the matching model outfit live.</p>
-              <div className="empty-status-pill">
-                <span className="status-live-dot" />
-                <span>Awaiting selection</span>
-              </div>
+              <p>
+                Click any piece in Essentials to preview on stage, or click Try Now for full-screen
+                split comparison &amp; macro craft details.
+              </p>
+              <button
+                type="button"
+                className="button primary empty-trynow-cta"
+                onClick={(e) => openTryNow(null, { trigger: e.currentTarget })}
+              >
+                Open Try Now Studio
+              </button>
             </div>
           </motion.div>
         ) : (
-          /* ── Photorealistic Mapped Model Preview Stage ───────── */
           <div key="active-stage" className="studio-model-container">
             {/* Top Floating Studio HUD */}
             <div className="studio-hud-top">
@@ -148,21 +157,32 @@ export function Mannequin({
                 <CheckCircle2 size={11} className="hud-icon" strokeWidth={2} />
                 <span>Verified Look · {activeDisplay.category}</span>
               </div>
-              <button
-                type="button"
-                className="hud-reset-btn"
-                onClick={resetOutfit}
-                title="Reset outfit"
-                aria-label="Reset current outfit"
-              >
-                <RotateCcw size={11} strokeWidth={1.5} />
-                <span>Reset</span>
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                <button
+                  type="button"
+                  className="hud-expand-btn"
+                  onClick={(e) => openTryNow(activeDisplay, { trigger: e.currentTarget })}
+                  title="Open full Try Now studio"
+                  aria-label="Open full Try Now studio"
+                >
+                  <Maximize2 size={11} strokeWidth={1.6} />
+                  <span>Try Now View</span>
+                </button>
+                <button
+                  type="button"
+                  className="hud-reset-btn"
+                  onClick={resetOutfit}
+                  title="Reset outfit"
+                  aria-label="Reset current outfit"
+                >
+                  <RotateCcw size={11} strokeWidth={1.5} />
+                  <span>Reset</span>
+                </button>
+              </div>
             </div>
 
             {/* Seamless Double-Buffered Model Frame */}
             <div className="studio-model-frame">
-              {/* Base Layer: Currently settled product (stays 100% visible during decode) */}
               {currentProduct && (
                 <img
                   key={`base-${currentProduct.id}`}
@@ -172,10 +192,15 @@ export function Mannequin({
                   draggable={false}
                   loading="eager"
                   decoding="async"
+                  onError={(e) => {
+                    const fallback = assetManifest.find((m) => m.id === currentProduct.id)?.outfitUrl;
+                    if (fallback && !e.currentTarget.src.endsWith(fallback)) {
+                      e.currentTarget.src = fallback;
+                    }
+                  }}
                 />
               )}
 
-              {/* Incoming Layer: Fades in on top smoothly once fully decoded */}
               {incomingProduct && (
                 <motion.img
                   key={`incoming-${incomingProduct.id}`}
@@ -183,9 +208,13 @@ export function Mannequin({
                   alt={`${incomingProduct.name} Outfit`}
                   className="studio-model-img incoming-layer"
                   draggable={false}
-                  initial={{ opacity: 0, scale: 0.988 }}
+                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.988 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0.01 }
+                      : { duration: 0.34, ease: [0.22, 1, 0.36, 1] }
+                  }
                   onAnimationComplete={handleCrossfadeComplete}
                 />
               )}
@@ -234,17 +263,6 @@ export function Mannequin({
           </div>
         )}
       </AnimatePresence>
-
-      {/* Anchor targets */}
-      {(["bottom", "top", "outerwear", "footwear"] as OutfitSlot[]).map((slot) => (
-        <div
-          key={slot}
-          data-anchor={slot}
-          ref={(node) => onAnchor?.(slot, node)}
-          className={`anchor-target a-${slot}`}
-          style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
-        />
-      ))}
     </div>
   );
 }

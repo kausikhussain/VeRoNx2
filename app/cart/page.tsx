@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { useCartStore } from "@/store/cartStore";
-import { ArrowUpRight, Trash2 } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 
 export default function Cart() {
   const { items, increaseQuantity, decreaseQuantity, removeItem } = useCartStore();
@@ -19,28 +19,55 @@ export default function Cart() {
         {items.length ? (
           <div className="bag">
             <section>
-              {items.map(({ product, quantity }) => (
-                <article className="bag-item" key={product.id}>
-                  <img src={product.cardImageUrl} alt={product.name} />
-                  <div>
-                    <h3>{product.name}</h3>
-                    <p>{product.colors[0]} · {product.sizes[2] || "One size"}</p>
-                    <button onClick={() => removeItem(product.id)} className="remove-btn">
-                      Remove
-                    </button>
-                  </div>
-                  <div className="qty">
-                    <button onClick={() => decreaseQuantity(product.id)} aria-label="Decrease quantity">−</button>
-                    <span>{quantity}</span>
-                    <button onClick={() => increaseQuantity(product.id)} aria-label="Increase quantity">+</button>
-                  </div>
-                  <strong>₹{(product.price * quantity).toLocaleString("en-IN")}</strong>
-                </article>
-              ))}
+              {items.map(({ product, quantity, size }) => {
+                const lineSize = size || product.sizes[1] || product.sizes[0] || "M";
+                return (
+                  <article className="bag-item" key={`${product.id}-${lineSize}`}>
+                    <Link href={`/product/${product.slug}`}>
+                      <img src={product.cardImageUrl} alt={product.name} />
+                    </Link>
+                    <div>
+                      <Link href={`/product/${product.slug}`}>
+                        <h3>{product.name}</h3>
+                      </Link>
+                      <p>
+                        {product.colors[0]} · Size {lineSize}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(product.id, lineSize)}
+                        className="remove-btn"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                    <div className="qty">
+                      <button
+                        type="button"
+                        onClick={() => decreaseQuantity(product.id, lineSize)}
+                        aria-label="Decrease quantity"
+                      >
+                        −
+                      </button>
+                      <span>{quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => increaseQuantity(product.id, lineSize)}
+                        aria-label="Increase quantity"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <strong>₹{(product.price * quantity).toLocaleString("en-IN")}</strong>
+                  </article>
+                );
+              })}
             </section>
 
             <aside className="order">
-              <span className="eyebrow" style={{ marginBottom: "12px" }}>Order Summary</span>
+              <span className="eyebrow" style={{ marginBottom: "12px" }}>
+                Order Summary
+              </span>
               <p>
                 <span>Subtotal</span>
                 <strong>₹{subtotal.toLocaleString("en-IN")}</strong>

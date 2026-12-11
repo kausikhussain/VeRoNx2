@@ -1,10 +1,12 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
-import { Heart, ShoppingBag, Star, Eye } from "lucide-react";
+import { Heart, ShoppingBag, Star, Eye, Check } from "lucide-react";
 import type { Product } from "@/types";
 import { useWishlistStore } from "@/store/wishlistStore";
 import { useCartStore } from "@/store/cartStore";
 import { useWardrobeStore } from "@/store/wardrobeStore";
+import { useTryNow } from "@/components/try-now/TryNowContext";
 
 function HangerIcon({ size = 12 }: { size?: number }) {
   return (
@@ -17,6 +19,7 @@ function HangerIcon({ size = 12 }: { size?: number }) {
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
+      aria-hidden="true"
       style={{ display: "inline-block", verticalAlign: "middle" }}
     >
       <path d="M12 7a2.5 2.5 0 0 1 2.5-2.5c1.38 0 2.5 1.12 2.5 2.5 0 1.25-.8 2-2 2.5L12 11" />
@@ -28,48 +31,79 @@ function HangerIcon({ size = 12 }: { size?: number }) {
 
 export function ProductCard({
   product,
-  onTryOn,
+  onQuickStage,
   onQuickView,
 }: {
   product: Product;
-  onTryOn?: (product: Product, source?: HTMLImageElement | null) => void;
+  /** Optional handler for instant studio preview when clicking the card image inside /shop */
+  onQuickStage?: (product: Product) => void;
+  /** Optional handler for Quick View modal */
   onQuickView?: (product: Product) => void;
 }) {
-  const toggle = useWishlistStore((state) => state.toggleWishlist);
-  const liked = useWishlistStore((state) => state.isWishlisted(product.id));
-  const add = useCartStore((state) => state.addItem);
-  const equipped = useWardrobeStore((state) => state.isEquipped(product.id));
+  const { openTryNow } = useTryNow();
+  const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
+  const liked = useWishlistStore((state) => state.ids.includes(product.id));
+  const addItem = useCartStore((state) => state.addItem);
+  const equipped = useWardrobeStore((state) =>
+    Object.values(state.outfit).some((item) => item?.id === product.id)
+  );
   const isCurrentlyPreviewed = useWardrobeStore(
     (state) => state.activePreviewProduct?.id === product.id
   );
 
-  const handleCardClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const imgEl = e.currentTarget.querySelector("img");
-    onTryOn?.(product, imgEl);
+  const [justAdded, setJustAdded] = useState(false);
+
+  const handleAddToBag = () => {
+    addItem(product);
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 1600);
+  };
+
+  const handleTryNow = (e: React.MouseEvent<HTMLButtonElement>) => {
+    openTryNow(product, { trigger: e.currentTarget });
   };
 
   return (
-    <article className={`product-card ${equipped ? "is-equipped" : ""} ${isCurrentlyPreviewed ? "is-active-preview" : ""}`}>
+    <article
+      className={`product-card ${equipped ? "is-equipped" : ""} ${
+        isCurrentlyPreviewed ? "is-active-preview" : ""
+      }`}
+    >
       <div className="product-photo">
-        <button
-          type="button"
-          className="photo-btn"
-          onClick={handleCardClick}
-          aria-label={`Try on ${product.name} in fitting studio`}
-          title={`Click to try on ${product.name} in studio`}
-        >
-          <img
-            data-product-image
-            src={product.cardImageUrl}
-            alt={product.name}
-            loading="lazy"
-          />
-        </button>
+        {onQuickStage ? (
+          <button
+            type="button"
+            className="photo-btn"
+            onClick={() => onQuickStage(product)}
+            aria-label={`Preview ${product.name} in Live Studio`}
+            title={`Click to stage ${product.name} in Live Preview`}
+          >
+            <img
+              data-product-image
+              src={product.cardImageUrl}
+              alt={product.name}
+              loading="lazy"
+            />
+          </button>
+        ) : (
+          <Link
+            href={`/product/${product.slug}`}
+            className="photo-btn"
+            aria-label={`View ${product.name}`}
+          >
+            <img
+              data-product-image
+              src={product.cardImageUrl}
+              alt={product.name}
+              loading="lazy"
+            />
+          </Link>
+        )}
 
         {equipped ? (
           <span className="equipped-badge">
             <span className="equipped-dot" />
-            {isCurrentlyPreviewed ? "On Stage" : "Equipped"}
+            {isCurrentlyPreviewed ? "On Stage" : "In Look"}
           </span>
         ) : product.badge ? (
           <small className="product-badge">{product.badge}</small>
@@ -84,16 +118,19 @@ export function ProductCard({
               aria-label={`Quick view ${product.name}`}
               title="Quick view"
             >
-              <Eye size={13} strokeWidth={1.5} />
+              <Eye size={13} strokeWidth={1.6} />
             </button>
           )}
           <button
             type="button"
-            className={liked ? "heart liked" : "heart"}
-            onClick={() => toggle(product.id)}
-            aria-label={liked ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
+            className={`heart ${liked ? "liked" : ""}`}
+            onClick={() => toggleWishlist(product.id)}
+            aria-label={
+              liked ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`
+            }
+            title={liked ? "Saved in wishlist" : "Save to wishlist"}
           >
-            <Heart size={14} strokeWidth={1.5} fill={liked ? "currentColor" : "none"} />
+            <Heart size={13} strokeWidth={1.6} fill={liked ? "currentColor" : "none"} />
           </button>
         </div>
 
@@ -101,23 +138,24 @@ export function ProductCard({
           <button
             type="button"
             className={`try-on ${equipped ? "equipped" : ""}`}
-            onClick={(event) => {
-              const img = event.currentTarget.closest("article")?.querySelector("img");
-              onTryOn?.(product, img || null);
-            }}
-            aria-label={`Try on ${product.name}`}
+            onClick={handleTryNow}
+            aria-label={`Try Now: ${product.name}`}
           >
             <HangerIcon size={12} />
-            {equipped ? (isCurrentlyPreviewed ? "On Stage" : "Wearing") : "Try On"}
+            <span>Try Now</span>
           </button>
           <button
             type="button"
-            className="add-bag-icon-btn"
-            onClick={() => add(product)}
+            className={`add-bag-icon-btn ${justAdded ? "added" : ""}`}
+            onClick={handleAddToBag}
             aria-label={`Add ${product.name} to bag`}
             title="Add to bag"
           >
-            <ShoppingBag size={13} strokeWidth={1.5} />
+            {justAdded ? (
+              <Check size={13} strokeWidth={2} />
+            ) : (
+              <ShoppingBag size={13} strokeWidth={1.5} />
+            )}
           </button>
         </div>
       </div>
@@ -127,14 +165,18 @@ export function ProductCard({
           <h3>{product.name}</h3>
         </Link>
         <p>
-          <span className="product-category">{product.category} · {product.color}</span>
+          <span className="product-category">
+            {product.category} · {product.color}
+          </span>
           <span className="product-rating">
             <Star size={9.5} fill="currentColor" strokeWidth={0} /> {product.rating.toFixed(1)}
           </span>
         </p>
         <strong>
           ₹{product.price.toLocaleString("en-IN")}
-          {product.originalPrice && <del>₹{product.originalPrice.toLocaleString("en-IN")}</del>}
+          {product.originalPrice && (
+            <del>₹{product.originalPrice.toLocaleString("en-IN")}</del>
+          )}
         </strong>
       </div>
     </article>

@@ -13,6 +13,7 @@ export interface Product {
   reviewCount: number;
   cardImageUrl: string;       // Web URL to Essentials image
   outfitImageUrl: string;     // Web URL to matching Outfit model image
+  detailImages?: string[];    // Macro fabric & construction detail crops
   modelLayerUrl?: string;
   color?: string;
   colors: string[];

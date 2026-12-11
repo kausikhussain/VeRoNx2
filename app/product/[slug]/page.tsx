@@ -4,7 +4,8 @@ import { ArrowUpRight, ArrowLeft } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { bySlug, products } from "@/data/products";
-import { ProductCard } from "@/components/products/ProductCard";
+import { ProductGrid } from "@/components/products/ProductGrid";
+import { ProductGallery } from "@/components/products/ProductGallery";
 import { ProductDetailActions } from "./ProductDetailActions";
 
 export function generateStaticParams() {
@@ -20,14 +21,13 @@ export default async function ProductPage({
   const p = bySlug(resolvedParams.slug);
   if (!p) return notFound();
 
+  const complementary = products.filter((x) => x.slot !== p.slot).slice(0, 4);
+
   return (
     <>
       <Header />
       <main className="pdp">
-        <div className="pdp-image">
-          <img src={p.cardImageUrl} alt={p.name} />
-          {p.badge && <small className="product-badge">{p.badge}</small>}
-        </div>
+        <ProductGallery product={p} />
 
         <section className="pdp-details">
           <Link href="/shop" className="pdp-back-link">
@@ -35,12 +35,21 @@ export default async function ProductPage({
             <span>Back to Collection</span>
           </Link>
 
-          <span className="eyebrow">{p.category} · Atelier Collection</span>
+          <span className="eyebrow">
+            {p.category} · {p.color} · Atelier Collection
+          </span>
           <h1 className="serif">{p.name}</h1>
           <h3 className="pdp-price">
             ₹{p.price.toLocaleString("en-IN")}
             {p.originalPrice && (
-              <del style={{ marginLeft: "10px", color: "var(--muted-dim)", fontSize: "14px", fontWeight: 400 }}>
+              <del
+                style={{
+                  marginLeft: "10px",
+                  color: "var(--muted-dim)",
+                  fontSize: "14px",
+                  fontWeight: 400,
+                }}
+              >
                 ₹{p.originalPrice.toLocaleString("en-IN")}
               </del>
             )}
@@ -50,11 +59,29 @@ export default async function ProductPage({
           <ProductDetailActions product={p} />
 
           {p.materials && (
-            <div style={{ marginTop: "36px", borderTop: "1px solid var(--border)", paddingTop: "20px" }}>
-              <span className="eyebrow" style={{ marginBottom: "10px" }}>Craft &amp; Materials</span>
-              <ul style={{ listStyle: "none", color: "var(--muted)", fontSize: "12px", lineHeight: "1.8" }}>
+            <div
+              style={{
+                marginTop: "36px",
+                borderTop: "1px solid var(--border)",
+                paddingTop: "20px",
+              }}
+            >
+              <span className="eyebrow" style={{ marginBottom: "10px" }}>
+                Craft &amp; Materials
+              </span>
+              <ul
+                style={{
+                  listStyle: "none",
+                  color: "var(--muted)",
+                  fontSize: "12px",
+                  lineHeight: "1.8",
+                }}
+              >
                 {p.materials.map((m) => (
-                  <li key={m} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <li
+                    key={m}
+                    style={{ display: "flex", alignItems: "center", gap: "8px" }}
+                  >
                     <span style={{ color: "var(--luxury)" }}>—</span> {m}
                   </li>
                 ))}
@@ -74,14 +101,7 @@ export default async function ProductPage({
             Open Fitting Room <ArrowUpRight size={13} strokeWidth={1.5} />
           </Link>
         </div>
-        <div className="product-grid">
-          {products
-            .filter((x) => x.slot !== p.slot)
-            .slice(0, 4)
-            .map((x) => (
-              <ProductCard product={x} key={x.id} />
-            ))}
-        </div>
+        <ProductGrid products={complementary} />
       </section>
 
       <Footer />

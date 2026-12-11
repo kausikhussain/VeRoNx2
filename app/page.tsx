@@ -3,9 +3,37 @@ import { ArrowUpRight } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { products } from "@/data/products";
-import { ProductCard } from "@/components/products/ProductCard";
+import { ProductGrid } from "@/components/products/ProductGrid";
+import { HomeStudioPreview, TryNowTriggerButton } from "@/components/home/HomeInteractive";
 
 export default function Home() {
+  const featuredStudioPiece = products.find((p) => p.id === "veron-1") || products[0];
+  const newArrivals = products.filter((p) => p.isNew).slice(0, 4);
+
+  const pillars = [
+    {
+      title: "Outerwear",
+      subtitle: "Trench coats, suede truckers & tailored wool overcoats",
+      count: products.filter((p) => p.slot === "outerwear").length,
+      image: products.find((p) => p.id === "veron-13")?.outfitImageUrl || products[2].outfitImageUrl,
+      href: "/shop?category=outerwear",
+    },
+    {
+      title: "Tops & Knitwear",
+      subtitle: "Heavyweight waffle knits, hoodies & utility overshirts",
+      count: products.filter((p) => p.slot === "top").length,
+      image: products.find((p) => p.id === "veron-28")?.outfitImageUrl || products[1].outfitImageUrl,
+      href: "/shop?category=top",
+    },
+    {
+      title: "Tailored Bottoms",
+      subtitle: "Pleated wool trousers, corduroys & field cargos",
+      count: products.filter((p) => p.slot === "bottom").length,
+      image: products.find((p) => p.id === "veron-20")?.outfitImageUrl || products[5].outfitImageUrl,
+      href: "/shop?category=bottom",
+    },
+  ];
+
   return (
     <>
       <Header />
@@ -26,14 +54,16 @@ export default function Home() {
               the moment.
             </h1>
             <p>
-              Build your look. Try every layer before you buy.
+              Build your look. Try every verified garment layer on stage before you buy.
             </p>
-            <div>
-              <Link className="button primary" href="/shop">
-                Enter fitting room <ArrowUpRight size={14} strokeWidth={1.5} />
-              </Link>
+            <div className="hero-actions">
+              <TryNowTriggerButton
+                product={featuredStudioPiece}
+                label="Try Now Studio"
+                variant="primary"
+              />
               <Link className="button" href="/shop">
-                Explore collection
+                Explore Fitting Room <ArrowUpRight size={14} strokeWidth={1.5} />
               </Link>
             </div>
           </div>
@@ -57,25 +87,49 @@ export default function Home() {
               before you buy it.
             </h2>
             <p>
-              Select real garments from the Essentials catalog. Watch the verified outfit
-              reveal seamlessly on the model in live high definition.
+              Select real garments from the Essentials catalog. Inspect macro craft details,
+              compare hanger vs. model drape, and pair complete 3-piece looks live.
             </p>
-            <Link className="text-link" href="/shop">
-              Build your look <ArrowUpRight size={13} strokeWidth={1.5} />
-            </Link>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", alignItems: "center" }}>
+              <TryNowTriggerButton
+                product={featuredStudioPiece}
+                label="Open Try Now"
+                variant="primary"
+              />
+              <Link className="text-link" href="/shop">
+                Enter full shop studio <ArrowUpRight size={13} strokeWidth={1.5} />
+              </Link>
+            </div>
           </div>
           <div className="fit-preview">
-            <div className="fit-preview-overlay">
-              <span>
-                VeRoN
-                <i>FIT / 01</i>
-              </span>
+            <HomeStudioPreview featured={featuredStudioPiece} />
+          </div>
+        </section>
+
+        {/* ── Curated Category Pillars ────────────────────── */}
+        <section className="pillars-section">
+          <div className="section-title">
+            <div>
+              <span className="eyebrow">Wardrobe Architecture</span>
+              <h2 className="serif">Explore by silhouette.</h2>
             </div>
-            <img
-              src="/images/editorial-autumn.jpg"
-              alt="VeRoN Fitting Room Preview"
-              style={{ width: "100%", height: "100%", objectFit: "cover", filter: "brightness(0.35) saturate(0.6)" }}
-            />
+            <Link href="/shop" className="text-link">
+              All {products.length} pieces <ArrowUpRight size={13} strokeWidth={1.5} />
+            </Link>
+          </div>
+          <div className="pillars-grid">
+            {pillars.map((pillar) => (
+              <Link key={pillar.title} href={pillar.href} className="pillar-card">
+                <div className="pillar-media">
+                  <img src={pillar.image} alt={pillar.title} loading="lazy" />
+                </div>
+                <div className="pillar-caption">
+                  <span className="eyebrow">{pillar.count} Verified Pieces</span>
+                  <h3 className="serif">{pillar.title}</h3>
+                  <p>{pillar.subtitle}</p>
+                </div>
+              </Link>
+            ))}
           </div>
         </section>
 
@@ -90,11 +144,7 @@ export default function Home() {
               View all <ArrowUpRight size={13} strokeWidth={1.5} />
             </Link>
           </div>
-          <div className="product-grid">
-            {products.slice(0, 4).map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
+          <ProductGrid products={newArrivals} />
         </section>
 
         {/* ── Editorial ───────────────────────────────────── */}
@@ -103,7 +153,7 @@ export default function Home() {
             <img
               src="/images/editorial-autumn.jpg"
               alt="The Autumn Edit"
-              style={{ width: "100%", height: "100%", objectFit: "cover", filter: "brightness(0.35) saturate(0.65)" }}
+              loading="lazy"
             />
           </div>
           <div>
@@ -114,7 +164,7 @@ export default function Home() {
               quiet confidence.
             </h2>
             <Link className="button" href="/look/aw26">
-              Explore AW26
+              Explore AW26 Lookbook <ArrowUpRight size={14} strokeWidth={1.5} />
             </Link>
           </div>
         </section>

@@ -1,11 +1,13 @@
 "use client";
-import { useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { X, Heart, ShoppingBag, Star, ArrowUpRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { X, Heart, ShoppingBag, Star, ArrowUpRight, Check } from "lucide-react";
 import type { Product } from "@/types";
 import { useWishlistStore } from "@/store/wishlistStore";
 import { useCartStore } from "@/store/cartStore";
 import { useWardrobeStore } from "@/store/wardrobeStore";
+import { useTryNow } from "@/components/try-now/TryNowContext";
 
 function HangerIcon({ size = 14 }: { size?: number }) {
   return (
@@ -18,6 +20,7 @@ function HangerIcon({ size = 14 }: { size?: number }) {
       strokeWidth="1.8"
       strokeLinecap="round"
       strokeLinejoin="round"
+      aria-hidden="true"
       style={{ display: "inline-block", verticalAlign: "middle" }}
     >
       <path d="M12 7a2.5 2.5 0 0 1 2.5-2.5c1.38 0 2.5 1.12 2.5 2.5 0 1.25-.8 2-2 2.5L12 11" />
@@ -30,136 +33,202 @@ function HangerIcon({ size = 14 }: { size?: number }) {
 export function QuickViewModal({
   product,
   onClose,
-  onTryOn,
 }: {
   product: Product | null;
   onClose: () => void;
-  onTryOn?: (product: Product, source: HTMLImageElement | null) => void;
 }) {
-  const toggle = useWishlistStore((state) => state.toggleWishlist);
-  const liked = product ? useWishlistStore.getState().isWishlisted(product.id) : false;
-  const add = useCartStore((state) => state.addItem);
-  const equipped = product ? useWardrobeStore.getState().isEquipped(product.id) : false;
+  const prefersReducedMotion = useReducedMotion();
+  const { openTryNow } = useTryNow();
+  const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
+  const wishlistIds = useWishlistStore((state) => state.ids);
+  const addItem = useCartStore((state) => state.addItem);
+  const outfit = useWardrobeStore((state) => state.outfit);
+
+  const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>({});
+  const [added, setAdded] = useState(false);
+
+  const liked = product ? wishlistIds.includes(product.id) : false;
+  const equipped = product
+    ? Object.values(outfit).some((item) => item?.id === product.id)
+    : false;
+
+  const activeSize = product
+    ? selectedSizes[product.id] || product.sizes[1] || product.sizes[0] || "M"
+    : "M";
 
   useEffect(() => {
+    if (!product) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
-    if (product) {
-      document.body.style.overflow = "hidden";
-      window.addEventListener("keydown", handleKeyDown);
-    }
+    window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = "";
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [product, onClose]);
 
-  if (!product) return null;
-
   return (
     <AnimatePresence>
-      <div className="quickview-overlay" role="dialog" aria-modal="true" onClick={onClose}>
+      {product && (
         <motion.div
-          className="quickview-modal"
-          onClick={(e) => e.stopPropagation()}
-          initial={{ opacity: 0, scale: 0.95, y: 16 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 16 }}
-          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          className="quickview-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Quick view: ${product.name}`}
+          onClick={onClose}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: prefersReducedMotion ? 0.01 : 0.22 }}
         >
-          <button className="quickview-close" onClick={onClose} aria-label="Close modal">
-            <X size={18} strokeWidth={1.5} />
-          </button>
+          <motion.div
+            className="quickview-modal"
+            onClick={(e) => e.stopPropagation()}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 18 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 18 }}
+            transition={{
+              duration: prefersReducedMotion ? 0.01 : 0.28,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+          >
+            <button
+              type="button"
+              className="quickview-close"
+              onClick={onClose}
+              aria-label="Close quick view"
+            >
+              <X size={18} strokeWidth={1.5} />
+            </button>
 
-          <div className="quickview-grid">
-            <div className="quickview-image">
-              <img id="quickview-img" src={product.cardImageUrl} alt={product.name} />
-              {equipped && (
-                <span className="equipped-badge">
-                  <span className="equipped-dot" />
-                  Currently Wearing
-                </span>
-              )}
-            </div>
-
-            <div className="quickview-content">
-              <span className="eyebrow">{product.category} · Atelier Collection</span>
-              <h2 className="serif quickview-title">{product.name}</h2>
-
-              <div className="quickview-rating">
-                <div className="stars">
-                  <Star size={11} fill="currentColor" strokeWidth={0} />
-                  <span>{product.rating.toFixed(1)}</span>
-                </div>
-                <span className="review-count">({product.reviewCount} client reviews)</span>
-              </div>
-
-              <div className="quickview-price">
-                <strong>₹{product.price.toLocaleString("en-IN")}</strong>
-                {product.originalPrice && (
-                  <del>₹{product.originalPrice.toLocaleString("en-IN")}</del>
+            <div className="quickview-grid">
+              <div className="quickview-image">
+                <img src={product.cardImageUrl} alt={product.name} />
+                {equipped && (
+                  <span className="equipped-badge">
+                    <span className="equipped-dot" />
+                    In Current Look
+                  </span>
                 )}
               </div>
 
-              <p className="quickview-description">{product.description}</p>
+              <div className="quickview-content">
+                <span className="eyebrow">{product.category} · Atelier Collection</span>
+                <h2 className="serif quickview-title">{product.name}</h2>
 
-              {product.sizes && product.sizes.length > 0 && (
-                <div className="quickview-sizes">
-                  <span className="eyebrow" style={{ fontSize: "8.5px", marginBottom: "6px" }}>Select Size</span>
-                  <div className="sizes">
-                    {product.sizes.map((s, i) => (
-                      <button key={s} className={i === 0 ? "selected" : ""}>{s}</button>
-                    ))}
+                <div className="quickview-rating">
+                  <div className="stars">
+                    <Star size={11} fill="currentColor" strokeWidth={0} />
+                    <span>{product.rating.toFixed(1)}</span>
                   </div>
+                  <span className="review-count">({product.reviewCount} client reviews)</span>
                 </div>
-              )}
 
-              <div className="quickview-actions">
-                <button
-                  className={`button primary try-on-btn ${equipped ? "equipped" : ""}`}
-                  onClick={(e) => {
-                    const img = document.getElementById("quickview-img") as HTMLImageElement;
-                    onTryOn?.(product, img);
-                    onClose();
-                  }}
-                  aria-label={`Try on ${product.name}`}
-                >
-                  <HangerIcon size={14} />
-                  {equipped ? "Wearing on Model" : "Try On In Fitting Room"}
-                </button>
+                <div className="quickview-price">
+                  <strong>₹{product.price.toLocaleString("en-IN")}</strong>
+                  {product.originalPrice && (
+                    <del>₹{product.originalPrice.toLocaleString("en-IN")}</del>
+                  )}
+                </div>
 
-                <button
-                  className="button add-bag-btn"
-                  onClick={() => {
-                    add(product);
-                    onClose();
-                  }}
-                  aria-label={`Add ${product.name} to bag`}
-                >
-                  <ShoppingBag size={14} strokeWidth={1.5} />
-                  Add to Bag
-                </button>
+                <p className="quickview-description">{product.description}</p>
 
-                <button
-                  className={`wishlist-btn ${liked ? "liked" : ""}`}
-                  onClick={() => toggle(product.id)}
-                  aria-label="Wishlist"
+                {product.sizes && product.sizes.length > 0 && (
+                  <div className="quickview-sizes">
+                    <span
+                      className="eyebrow"
+                      style={{ fontSize: "8.5px", marginBottom: "8px" }}
+                    >
+                      Select Size · {activeSize}
+                    </span>
+                    <div className="sizes">
+                      {product.sizes.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          className={activeSize === s ? "selected" : ""}
+                          onClick={() =>
+                            setSelectedSizes((prev) => ({ ...prev, [product.id]: s }))
+                          }
+                          aria-pressed={activeSize === s}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="quickview-actions">
+                  <button
+                    type="button"
+                    className={`button primary try-on-btn ${equipped ? "equipped" : ""}`}
+                    onClick={() => {
+                      const target = product;
+                      onClose();
+                      openTryNow(target);
+                    }}
+                    aria-label={`Try Now: ${product.name}`}
+                  >
+                    <HangerIcon size={14} />
+                    <span>Try Now</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`button add-bag-btn ${added ? "added" : ""}`}
+                    onClick={() => {
+                      addItem(product, activeSize);
+                      setAdded(true);
+                      window.setTimeout(() => {
+                        setAdded(false);
+                        onClose();
+                      }, 700);
+                    }}
+                    aria-label={`Add ${product.name} size ${activeSize} to bag`}
+                  >
+                    {added ? <Check size={14} /> : <ShoppingBag size={14} strokeWidth={1.5} />}
+                    <span>{added ? "Added" : `Add (${activeSize})`}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`wishlist-btn ${liked ? "liked" : ""}`}
+                    onClick={() => toggleWishlist(product.id)}
+                    aria-label={liked ? "Remove from wishlist" : "Add to wishlist"}
+                  >
+                    <Heart size={16} strokeWidth={1.5} fill={liked ? "currentColor" : "none"} />
+                  </button>
+                </div>
+
+                <Link
+                  href={`/product/${product.slug}`}
+                  onClick={onClose}
+                  className="quickview-full-link"
                 >
-                  <Heart size={16} strokeWidth={1.5} fill={liked ? "currentColor" : "none"} />
-                </button>
+                  <span>Inspect full product &amp; craft details</span>
+                  <ArrowUpRight size={12} strokeWidth={1.5} />
+                </Link>
+
+                {product.materials && (
+                  <div className="quickview-materials">
+                    <span
+                      className="eyebrow"
+                      style={{ fontSize: "8.5px", marginBottom: "4px" }}
+                    >
+                      Materials &amp; Care
+                    </span>
+                    <p>{product.materials.join(" · ")}</p>
+                  </div>
+                )}
               </div>
-
-              {product.materials && (
-                <div className="quickview-materials">
-                  <span className="eyebrow" style={{ fontSize: "8.5px", marginBottom: "4px" }}>Materials &amp; Care</span>
-                  <p>{product.materials.join(" · ")}</p>
-                </div>
-              )}
             </div>
-          </div>
+          </motion.div>
         </motion.div>
-      </div>
+      )}
     </AnimatePresence>
   );
 }
