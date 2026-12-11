@@ -26,7 +26,7 @@ export function Mannequin() {
     activePreviewProduct ||
     (hasSelection ? equippedProducts[equippedProducts.length - 1] : null);
 
-  // Double-buffering state (updated only in async callbacks, never sync in effect)
+  // Double-buffering state (updated only in async callbacks)
   const [layerState, setLayerState] = useState<{
     current: Product | null;
     incoming: Product | null;
@@ -89,13 +89,6 @@ export function Mannequin() {
 
   return (
     <div className="studio-stage-inner">
-      <div className="studio-crosshairs" aria-hidden="true">
-        <span className="ch ch-tl">+</span>
-        <span className="ch ch-tr">+</span>
-        <span className="ch ch-bl">+</span>
-        <span className="ch ch-br">+</span>
-      </div>
-
       <AnimatePresence mode="wait">
         {!activeDisplay ? (
           <motion.div
@@ -106,6 +99,13 @@ export function Mannequin() {
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
             transition={{ duration: prefersReducedMotion ? 0.01 : 0.25, ease: [0.22, 1, 0.36, 1] }}
           >
+            <div className="studio-crosshairs" aria-hidden="true">
+              <span className="ch ch-tl">+</span>
+              <span className="ch ch-tr">+</span>
+              <span className="ch ch-bl">+</span>
+              <span className="ch ch-br">+</span>
+            </div>
+
             <div className="empty-silhouette-wrap">
               <svg
                 className="empty-silhouette-icon"
@@ -137,8 +137,8 @@ export function Mannequin() {
               <span className="eyebrow">Virtual Fitting Studio</span>
               <h2 className="serif">Build your look</h2>
               <p>
-                Click any piece in Essentials to preview on stage, or click Try Now for full-screen
-                split comparison &amp; macro craft details.
+                Click any piece in Essentials to stage it live, or launch Try Now for full-screen
+                split comparison &amp; macro craft inspection.
               </p>
               <button
                 type="button"
@@ -151,13 +151,13 @@ export function Mannequin() {
           </motion.div>
         ) : (
           <div key="active-stage" className="studio-model-container">
-            {/* Top Floating Studio HUD */}
-            <div className="studio-hud-top">
+            {/* Clean Dedicated Top Chrome Bar (never overlaps model head) */}
+            <div className="studio-chrome-top">
               <div className="hud-badge">
                 <CheckCircle2 size={11} className="hud-icon" strokeWidth={2} />
-                <span>Verified Look · {activeDisplay.category}</span>
+                <span>Verified 1:1 · {activeDisplay.category}</span>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              <div className="studio-chrome-actions">
                 <button
                   type="button"
                   className="hud-expand-btn"
@@ -166,7 +166,7 @@ export function Mannequin() {
                   aria-label="Open full Try Now studio"
                 >
                   <Maximize2 size={11} strokeWidth={1.6} />
-                  <span>Try Now View</span>
+                  <span>Try Now</span>
                 </button>
                 <button
                   type="button"
@@ -181,54 +181,56 @@ export function Mannequin() {
               </div>
             </div>
 
-            {/* Seamless Double-Buffered Model Frame */}
+            {/* Clean Full-Bleed Portrait Canvas */}
             <div className="studio-model-frame">
-              {currentProduct && (
-                <img
-                  key={`base-${currentProduct.id}`}
-                  src={currentProduct.outfitImageUrl}
-                  alt={`${currentProduct.name} Outfit`}
-                  className="studio-model-img base-layer"
-                  draggable={false}
-                  loading="eager"
-                  decoding="async"
-                  onError={(e) => {
-                    const fallback = assetManifest.find((m) => m.id === currentProduct.id)?.outfitUrl;
-                    if (fallback && !e.currentTarget.src.endsWith(fallback)) {
-                      e.currentTarget.src = fallback;
+              <div className="studio-portrait-box">
+                {currentProduct && (
+                  <img
+                    key={`base-${currentProduct.id}`}
+                    src={currentProduct.outfitImageUrl}
+                    alt={`${currentProduct.name} Outfit`}
+                    className="studio-model-img base-layer"
+                    draggable={false}
+                    loading="eager"
+                    decoding="async"
+                    onError={(e) => {
+                      const fallback = assetManifest.find(
+                        (m) => m.id === currentProduct.id
+                      )?.outfitUrl;
+                      if (fallback && !e.currentTarget.src.endsWith(fallback)) {
+                        e.currentTarget.src = fallback;
+                      }
+                    }}
+                  />
+                )}
+
+                {incomingProduct && (
+                  <motion.img
+                    key={`incoming-${incomingProduct.id}`}
+                    src={incomingProduct.outfitImageUrl}
+                    alt={`${incomingProduct.name} Outfit`}
+                    className="studio-model-img incoming-layer"
+                    draggable={false}
+                    initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.99 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0.01 }
+                        : { duration: 0.34, ease: [0.22, 1, 0.36, 1] }
                     }
-                  }}
-                />
-              )}
-
-              {incomingProduct && (
-                <motion.img
-                  key={`incoming-${incomingProduct.id}`}
-                  src={incomingProduct.outfitImageUrl}
-                  alt={`${incomingProduct.name} Outfit`}
-                  className="studio-model-img incoming-layer"
-                  draggable={false}
-                  initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.988 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={
-                    prefersReducedMotion
-                      ? { duration: 0.01 }
-                      : { duration: 0.34, ease: [0.22, 1, 0.36, 1] }
-                  }
-                  onAnimationComplete={handleCrossfadeComplete}
-                />
-              )}
-
-              <div className="studio-model-shadow" />
+                    onAnimationComplete={handleCrossfadeComplete}
+                  />
+                )}
+              </div>
             </div>
 
-            {/* Bottom Floating Studio HUD */}
-            <div className="studio-hud-bottom">
+            {/* Dedicated Bottom Chrome Strip (never obscures model footwear) */}
+            <div className="studio-chrome-bottom">
               {equippedProducts.length > 1 ? (
                 <div className="multi-piece-bar">
                   <div className="multi-piece-label">
                     <Layers size={10} strokeWidth={1.5} />
-                    <span>Styling Reference:</span>
+                    <span>Stage:</span>
                   </div>
                   <div className="multi-piece-chips">
                     {equippedProducts.map((p) => {
@@ -250,13 +252,11 @@ export function Mannequin() {
                 </div>
               ) : (
                 <div className="single-piece-hud">
-                  <div className="hud-product-info">
-                    <span className="hud-eyebrow">Featuring</span>
-                    <strong className="hud-title">{activeDisplay.name}</strong>
-                    <span className="hud-color">
-                      {activeDisplay.color} · ₹{activeDisplay.price.toLocaleString("en-IN")}
-                    </span>
-                  </div>
+                  <span className="hud-eyebrow">Featuring</span>
+                  <strong className="hud-title">{activeDisplay.name}</strong>
+                  <span className="hud-color">
+                    {activeDisplay.color} · ₹{activeDisplay.price.toLocaleString("en-IN")}
+                  </span>
                 </div>
               )}
             </div>

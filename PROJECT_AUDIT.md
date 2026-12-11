@@ -1,49 +1,36 @@
 # VeRoN — Project Audit
 
-## 1. Existing Architecture & Identity Preserved
+## 1. Existing Identity & Core Architecture Preserved
 
-VeRoN is built with Next.js 16.3.3 (App Router), React 19, TypeScript, Zustand 5, Framer Motion 13, and Lucide React.
+VeRoN (`veron-studio` on Next.js 16.3.3, React 19, TypeScript, Zustand 5, Framer Motion, and Lucide React) maintains its dark obsidian atelier palette (`#0B0C0F` background, `#111318` surface, `#C5A880` warm champagne gold, `#FF6B35` active stage indicator, `#F5F2EE` ivory actions) paired with *Playfair Display*, *Inter*, and *DM Mono*.
 
-### Core Identity Elements Preserved
-- **Visual System**: Dark editorial palette (`#0B0C0F` background, `#111318` surface, `#C5A880` warm champagne gold, `#FF6B35` active studio indicator, `#F5F2EE` ivory actions) paired with `Playfair Display`, `Inter`, and `DM Mono`.
-- **1:1 Verified Garment-to-Outfit Manifest (`data/manifest.ts`)**: All 32 real product pairs linking `public/images/Essentials/*` packshots with `public/images/Outfit/*` full-body model photographs were preserved and remain 100% intact for `scripts/test-manifest.js`.
-- **40/60 Live Fitting Studio Split (`/shop`)**: Preserved the sticky desktop left-hand `FittingRoom` + double-buffered `Mannequin` presenter alongside the scrollable catalog grid.
-- **Route Structure**: Preserved `/`, `/shop`, `/product/[slug]`, `/look/[id]`, `/new-arrivals`, `/sale`, `/wishlist`, `/cart`, `/checkout`, and `/account` (plus added `/client-care` to fulfill footer links).
+All 32 verified product pairs in `data/manifest.ts` and `data/products.ts` remain 100% intact and pass `scripts/test-manifest.js`, while `public/images/Essentials/*`, `public/images/Outfit/*`, and `public/images/Details/*` are preserved alongside the normalized `public/images/optimized/*` runtime WebP assets.
 
 ---
 
-## 2. Issues Identified During Audit
+## 2. Critical Visual & UX Weaknesses Identified in Evolution Audit
 
-### Catalog & Asset Data Mismatches (Critical)
-Visual inspection of all 32 `Essentials/` and `Outfit/` image pairs revealed major naming, category, and color mismatches in `data/manifest.ts` and `data/products.ts`:
-- `veron-1` (`Beach CrossOver.png`) was labeled *"Beach Crossover Shirt"* (`top`/`tops`) despite showing a stone double-breasted belted trench coat (`outerwear`).
-- `veron-5` (`Black OverSize.png`) and `veron-14` (`Brown OverSize.png`) were labeled *"Black Oversized Graphic Tee"* and *"Brown Boxy Oversized Tee"* (`tops`) despite showing charcoal jacquard and tobacco wool overcoats (`outerwear`).
-- `veron-7` (`Blazer.png`) had color *"Slate Charcoal"* despite showing a camel wool blazer.
-- `veron-8` (`Blue Formal.png`) and `veron-19` (`Grey Formal.png`) were labeled *"Cerulean Blue Formal Shirt"* and *"Granite Grey Formal Shirt"* (`tops`) despite showing raw indigo denim trousers and granite grey flannel trousers (`bottoms`).
-- `veron-26` (`Peach Heron.png`) was labeled *"Peach Heron Graphic Sweatshirt"* (`tops`) despite showing a warm camel belted trench coat (`outerwear`).
-- `veron-28` (`ThermoCoat.png`) was labeled *"Charcoal Thermal Tailored Overcoat"* (`outerwear`, ₹11,490) despite showing a charcoal waffle-knit crewneck sweater (`top`).
-- `public/images/New MODEL/` contained 36 unreferenced high-resolution 3-panel lookbook sheets (packshot + model fit + 3 macro craft detail tiles) that were unused on the site.
+Direct screenshot inspection and code review of the post-v1 storefront uncovered the following high-impact gaps:
 
-### Broken, Unstyled, or Dead Controls
-- **Fitting Room (`components/fitting-room/FittingRoom.tsx`)**: `.save-look-btn`, `.saved-looks-trigger`, and the entire `.saved-looks-modal` drawer had zero CSS rules; "Save Look" rendered nearly invisible dark text on `#111318`, and the Saved Looks drawer was clipped inside `overflow: hidden`.
-- **ProductCard (`components/products/ProductCard.tsx`)**:
-  - Outside `/shop` (`/`, `/new-arrivals`, `/sale`, `/wishlist`, `/product/[slug]`), clicking the card photo or "Try On" did nothing because `onTryOn` was undefined.
-  - `.heart` had `position: absolute` inside `.top-card-actions`, colliding visually with `.quickview-btn`.
-- **QuickViewModal (`components/products/QuickViewModal.tsx`)**:
-  - Non-reactive Zustand `.getState()` reads for wishlist/equipped state.
-  - Size selector buttons had no `onClick` handler (always locked to index 0).
-  - `<AnimatePresence>` was placed inside `if (!product) return null`, preventing exit animations.
-- **Header Search (`components/layout/Header.tsx`)**: Typing in the search overlay updated `searchQuery` with zero results rendered.
-- **Footer (`components/layout/Footer.tsx`)**: All four Customer Care links were dead `<a>` elements without `href`, and the Journal email input/submit button had no form handler.
-- **Checkout (`app/checkout/page.tsx`) & Account (`app/account/page.tsx`)**: Checkout inputs were uncontrolled with a non-functional "Place Order" button, and Account showed only static placeholder cards.
-- **PDP (`app/product/[slug]`)**: `object-fit: cover` cropped packshots, `"Size Guide"` was non-interactive text, and there was no on-model or macro craft view switcher.
-- **Mobile `/shop`**: Selecting a garment scrolled down the catalog updated the top `FittingRoom` off-screen with no immediate visual feedback.
-- **Lint & Build Hygiene**: `npm run lint` failed with 2 `react-hooks/set-state-in-effect` errors (`app/shop/page.tsx` and `components/fitting-room/Mannequin.tsx`), Google Fonts used blocking CSS `@import`, and leftover `aurelia-store` SVG API routes (`/api/card`, `/api/layer`) and unused `components/flight` files remained in the repository.
+1. **Boxy Letterbox Framing Across `4:5` Containers**:
+   - The `optimized/essentials/*.webp` packshots had varying aspect ratios (`0.66` to `0.931`) and `optimized/outfit/*.webp` portraits had narrow vertical ratios (`0.39` to `0.633`). Placed inside `#14161C` containers with inner padding, nearly every product card, PDP hero canvas, and homepage studio card displayed uneven dark borders around a sharp rectangular studio-paper cutout.
+   - Five source plates (`veron-2`, `veron-16`, `veron-19`, `veron-24`, `veron-29`) also carried thin bright divider seams (`1–4 px`) along cropped edges, producing faint pale edge lines.
+2. **Try Now Split Alignment & Mobile Pairing UX**:
+   - In `Split` mode (`TryNowStudio`), differing frame widths between garment packshots and tall portraits caused misaligned garment/model edges across the scrub divider.
+   - On mobile (`<= 959px`), scrolling `.trynow-body` into `Pair Pieces (32)` scrolled the live model stage out of the viewport completely, preventing immediate visual feedback when tapping pieces to pair.
+   - On mobile (`390px`), `LOOK SLOTS` truncated `"OUTERWEAR"` to `"OUTERWEA"`, and top HUD badges overlaid the model's forehead and shoes in the `FittingRoom` and mobile Try Now stages.
+   - `Craft Details` (`TryNowStudio`) rendered 3 static rows without full-stage zoom/lightbox inspection or per-tile load error handling, and `Zoom` (`1.28×`) locked transform origin statically at `50% 34%` without pan control.
+3. **PDP, Homepage Silhouettes & Route Polish**:
+   - On `/product/[slug]`, `small.product-badge` lacked `position: absolute` after full-bleed layout adjustments and rendered inline next to the gallery flex container.
+   - On `/`, the `"Tops & Knitwear"` silhouette pillar pointed to a full-body crop (`object-position: top center`) showing mostly grey trousers instead of knitwear tailoring, and `.fit-preview-showcase` showcased only a single piece.
+   - `/new-arrivals` and `/sale` displayed flat un-filterable grids; `/look/[id]` ignored `params.id` (`1`, `2`, `3`, `aw26`).
+   - Next.js 16 dev server logged a warning because `html { scroll-behavior: smooth }` in `app/globals.css` lacked `data-scroll-behavior="smooth"` on `<html>` in `app/layout.tsx`.
 
 ---
 
-## 3. Summary of Completed Transformations
+## 3. Resolution Summary
 
-1. **Accurate 32-Piece Catalog + Optimized Assets**: Corrected all mislabeled names, categories, slots, colors, and materials in `data/manifest.ts` and `data/products.ts`; generated 64 fast WebP images in `public/images/optimized/` (`2.86 MB` vs `45.16 MB` PNGs) and extracted 96 clean macro craft detail crops into `public/images/Details/` while maintaining 32/32 `scripts/test-manifest.js` integrity.
-2. **Global Signature `TryNowStudio`**: Built `TryNowProvider` + `TryNowStudio` rising smoothly from below the viewport (`100vh` → `0`) across every route, desktop and mobile, with `On Model`, `Garment`, `Split Compare`, and `Craft Details` views, multi-piece slot pairing, interactive sizing + size chart, error/retry handling, and accessible focus trapping.
-3. **Shop, Storefront & Full-Stack Client Flows**: Fixed all unstyled Fitting Room controls, upgraded `/shop` discovery (search + quick attribute tags + category tabs + sort + mobile floating studio dock), upgraded `/` (no duplicate editorial imagery), `/look/aw26` (3 curated multi-piece looks), `/product/[slug]` (5-angle gallery + size guide), `/client-care`, Header live search, size-aware Cart, validated Checkout reservation flow, and populated Atelier Profile (`/account`).
+- Normalized all 64 `public/images/optimized/essentials/*.webp` and `public/images/optimized/outfit/*.webp` runtime plates to seam-trimmed, edge-extended `800×1000` (`4:5`) WebPs without cropping subjects, verified visually via full 32-item contact sheets.
+- Upgraded `ProductCard`, `/shop`, `FittingRoom`/`Mannequin`, `QuickViewModal`, `ProductGallery`, `/look/[id]`, `/new-arrivals`, `/sale`, and `/` into full-bleed `4:5` atelier framing with interactive hover/angle crossfading and dedicated top/bottom stage toolbars.
+- Re-architected `TryNowStudio` with matched `4:5` Split Wipe + `1:1 Side-by-Side` modes, pointer/touch `2×` inspection panning, interactive `Craft Details` macro lightbox, unambiguous error recovery fallback, and a pinned mobile live stage above independently scrollable pairing controls.
+- Added `data-scroll-behavior="smooth"` in `app/layout.tsx`, removed synchronous `setState` in effects in `TryNowStudio.tsx`, and added focus restoration across dialogs and header search.

@@ -2,34 +2,41 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
-import { products } from "@/data/products";
+import { products, byId } from "@/data/products";
 import { ProductGrid } from "@/components/products/ProductGrid";
 import { HomeStudioPreview, TryNowTriggerButton } from "@/components/home/HomeInteractive";
 
 export default function Home() {
-  const featuredStudioPiece = products.find((p) => p.id === "veron-1") || products[0];
+  const featuredList = ["veron-1", "veron-13", "veron-7"]
+    .map((id) => byId(id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+  const featuredStudioPiece = featuredList[0] || products[0];
   const newArrivals = products.filter((p) => p.isNew).slice(0, 4);
 
   const pillars = [
     {
       title: "Outerwear",
-      subtitle: "Trench coats, suede truckers & tailored wool overcoats",
+      subtitle: "Trench coats, leather flight jackets & tailored wool overcoats",
       count: products.filter((p) => p.slot === "outerwear").length,
       image: products.find((p) => p.id === "veron-13")?.outfitImageUrl || products[2].outfitImageUrl,
+      focusClass: "focus-upper",
       href: "/shop?category=outerwear",
     },
     {
       title: "Tops & Knitwear",
       subtitle: "Heavyweight waffle knits, hoodies & utility overshirts",
       count: products.filter((p) => p.slot === "top").length,
-      image: products.find((p) => p.id === "veron-28")?.outfitImageUrl || products[1].outfitImageUrl,
+      image: products.find((p) => p.id === "veron-28")?.cardImageUrl || products[1].cardImageUrl,
+      focusClass: "focus-center",
       href: "/shop?category=top",
     },
     {
       title: "Tailored Bottoms",
       subtitle: "Pleated wool trousers, corduroys & field cargos",
       count: products.filter((p) => p.slot === "bottom").length,
-      image: products.find((p) => p.id === "veron-20")?.outfitImageUrl || products[5].outfitImageUrl,
+      image: products.find((p) => p.id === "veron-20")?.cardImageUrl || products[5].cardImageUrl,
+      focusClass: "focus-center",
       href: "/shop?category=bottom",
     },
   ];
@@ -47,7 +54,7 @@ export default function Home() {
             />
           </div>
           <div className="hero-copy">
-            <span className="eyebrow">Autumn / Winter 2026</span>
+            <span className="eyebrow">Autumn / Winter 2026 · Virtual Fitting Atelier</span>
             <h1 className="serif">
               Dress
               <br />
@@ -65,6 +72,13 @@ export default function Home() {
               <Link className="button" href="/shop">
                 Explore Fitting Room <ArrowUpRight size={14} strokeWidth={1.5} />
               </Link>
+            </div>
+            <div className="hero-specs mono" aria-label="Collection specifications">
+              <span>{products.length} Verified Pairs</span>
+              <span aria-hidden="true">·</span>
+              <span>96 Macro Craft Details</span>
+              <span aria-hidden="true">·</span>
+              <span>1:1 Garment &amp; Drape</span>
             </div>
           </div>
         </section>
@@ -87,8 +101,8 @@ export default function Home() {
               before you buy it.
             </h2>
             <p>
-              Select real garments from the Essentials catalog. Inspect macro craft details,
-              compare hanger vs. model drape, and pair complete 3-piece looks live.
+              Select real garments from the Essentials catalog. Switch silhouettes live, compare
+              studio packshots against full-length model drape, and pair complete 3-piece looks.
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", alignItems: "center" }}>
               <TryNowTriggerButton
@@ -102,7 +116,7 @@ export default function Home() {
             </div>
           </div>
           <div className="fit-preview">
-            <HomeStudioPreview featured={featuredStudioPiece} />
+            <HomeStudioPreview featuredList={featuredList} />
           </div>
         </section>
 
@@ -121,7 +135,12 @@ export default function Home() {
             {pillars.map((pillar) => (
               <Link key={pillar.title} href={pillar.href} className="pillar-card">
                 <div className="pillar-media">
-                  <img src={pillar.image} alt={pillar.title} loading="lazy" />
+                  <img
+                    src={pillar.image}
+                    alt={pillar.title}
+                    className={pillar.focusClass}
+                    loading="lazy"
+                  />
                 </div>
                 <div className="pillar-caption">
                   <span className="eyebrow">{pillar.count} Verified Pieces</span>

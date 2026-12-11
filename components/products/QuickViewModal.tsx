@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { X, Heart, ShoppingBag, Star, ArrowUpRight, Check } from "lucide-react";
+import { X, Heart, ShoppingBag, Star, ArrowUpRight, Check, Columns2 } from "lucide-react";
 import type { Product } from "@/types";
 import { useWishlistStore } from "@/store/wishlistStore";
 import { useCartStore } from "@/store/cartStore";
@@ -45,7 +45,9 @@ export function QuickViewModal({
   const outfit = useWardrobeStore((state) => state.outfit);
 
   const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>({});
+  const [angleMode, setAngleMode] = useState<Record<string, "garment" | "model">>({});
   const [added, setAdded] = useState(false);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   const liked = product ? wishlistIds.includes(product.id) : false;
   const equipped = product
@@ -56,17 +58,25 @@ export function QuickViewModal({
     ? selectedSizes[product.id] || product.sizes[1] || product.sizes[0] || "M"
     : "M";
 
+  const activeAngle = product ? angleMode[product.id] || "garment" : "garment";
+
   useEffect(() => {
     if (!product) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const t = window.setTimeout(() => closeBtnRef.current?.focus(), 60);
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      window.clearTimeout(t);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      if (prevFocus && document.body.contains(prevFocus)) {
+        prevFocus.focus();
+      }
     };
   }, [product, onClose]);
 
@@ -81,8 +91,8 @@ export function QuickViewModal({
           onClick={onClose}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0.01 : 0.22 }}
+          exit={{ opacity: 0, pointerEvents: "none" }}
+          transition={{ duration: prefersReducedMotion ? 0.01 : 0.18 }}
         >
           <motion.div
             className="quickview-modal"
@@ -96,6 +106,7 @@ export function QuickViewModal({
             }}
           >
             <button
+              ref={closeBtnRef}
               type="button"
               className="quickview-close"
               onClick={onClose}
@@ -106,17 +117,43 @@ export function QuickViewModal({
 
             <div className="quickview-grid">
               <div className="quickview-image">
-                <img src={product.cardImageUrl} alt={product.name} />
+                <img
+                  src={activeAngle === "model" ? product.outfitImageUrl : product.cardImageUrl}
+                  alt={product.name}
+                />
                 {equipped && (
                   <span className="equipped-badge">
                     <span className="equipped-dot" />
                     In Current Look
                   </span>
                 )}
+                <div className="quickview-angle-switch">
+                  <button
+                    type="button"
+                    className={activeAngle === "garment" ? "active" : ""}
+                    onClick={() =>
+                      setAngleMode((prev) => ({ ...prev, [product.id]: "garment" }))
+                    }
+                  >
+                    Garment
+                  </button>
+                  <button
+                    type="button"
+                    className={activeAngle === "model" ? "active" : ""}
+                    onClick={() =>
+                      setAngleMode((prev) => ({ ...prev, [product.id]: "model" }))
+                    }
+                  >
+                    <Columns2 size={10} />
+                    <span>On Model</span>
+                  </button>
+                </div>
               </div>
 
               <div className="quickview-content">
-                <span className="eyebrow">{product.category} · Atelier Collection</span>
+                <span className="eyebrow">
+                  {product.category} · {product.color}
+                </span>
                 <h2 className="serif quickview-title">{product.name}</h2>
 
                 <div className="quickview-rating">
@@ -168,8 +205,9 @@ export function QuickViewModal({
                     className={`button primary try-on-btn ${equipped ? "equipped" : ""}`}
                     onClick={() => {
                       const target = product;
+                      const initialView = activeAngle === "garment" ? "garment" : "model";
                       onClose();
-                      openTryNow(target);
+                      openTryNow(target, { initialView });
                     }}
                     aria-label={`Try Now: ${product.name}`}
                   >

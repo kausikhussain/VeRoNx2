@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { X, ArrowUpRight, ShoppingBag } from "lucide-react";
@@ -14,20 +14,27 @@ export function CartDrawer({
 }) {
   const prefersReducedMotion = useReducedMotion();
   const { items, increaseQuantity, decreaseQuantity, removeItem } = useCartStore();
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
   const subtotal = items.reduce((n, i) => n + i.product.price * i.quantity, 0);
   const count = items.reduce((n, i) => n + i.quantity, 0);
 
   useEffect(() => {
     if (!isOpen) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const t = window.setTimeout(() => closeBtnRef.current?.focus(), 60);
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      window.clearTimeout(t);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      if (prevFocus && document.body.contains(prevFocus)) {
+        prevFocus.focus();
+      }
     };
   }, [isOpen, onClose]);
 
@@ -58,6 +65,7 @@ export function CartDrawer({
                 <h3 className="serif drawer-title">Shopping Bag ({count})</h3>
               </div>
               <button
+                ref={closeBtnRef}
                 type="button"
                 className="drawer-close"
                 onClick={onClose}

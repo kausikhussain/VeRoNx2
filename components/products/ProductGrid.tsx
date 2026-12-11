@@ -8,10 +8,12 @@ export function ProductGrid({
   products,
   onTryOn,
   onQuickView,
+  cardDisplay = "garment",
 }: {
   products: Product[];
   onTryOn?: (p: Product) => void;
   onQuickView?: (p: Product) => void;
+  cardDisplay?: "garment" | "model";
 }) {
   const [localQuickView, setLocalQuickView] = useState<Product | null>(null);
   const handleQuickView = onQuickView ?? ((p: Product) => setLocalQuickView(p));
@@ -25,6 +27,7 @@ export function ProductGrid({
             product={p}
             onQuickStage={onTryOn}
             onQuickView={handleQuickView}
+            cardDisplay={cardDisplay}
           />
         ))}
       </div>

@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -20,6 +21,7 @@ import {
   ZoomIn,
   ZoomOut,
   SlidersHorizontal,
+  Columns2,
   Heart,
   ArrowUpRight,
   AlertCircle,
@@ -27,6 +29,11 @@ import {
   Ruler,
   Search,
   Sparkles,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+  Move,
 } from "lucide-react";
 import { useWardrobeStore } from "@/store/wardrobeStore";
 import { useCartStore } from "@/store/cartStore";
@@ -37,6 +44,7 @@ import type { TryNowStageView } from "./TryNowContext";
 
 type StudioTab = "overview" | "pair";
 type AssetStatus = "ready" | "loading" | "error";
+type CompareLayout = "wipe" | "side";
 
 const SLOT_ORDER: { slot: OutfitSlot; label: string }[] = [
   { slot: "outerwear", label: "Outerwear" },
@@ -59,6 +67,16 @@ const SIZE_CHART = {
     { size: "36", waist: "37 in", hip: "45 in", inseam: "32.5 in" },
   ],
 };
+
+function fitNoteForSlot(slot: OutfitSlot): string {
+  if (slot === "bottom") {
+    return "Cut with relaxed architectural leg volume and standard tailored waist grading.";
+  }
+  if (slot === "top") {
+    return "Proportioned to drape cleanly solo or layer smoothly under tailored outerwear.";
+  }
+  return "Engineered with room across chest and shoulders to layer over knitwear cleanly.";
+}
 
 export function TryNowStudio({
   isOpen,
@@ -104,8 +122,49 @@ export function TryNowStudio({
   const [pairSlot, setPairSlot] = useState<"all" | OutfitSlot>("all");
   const [pairQuery, setPairQuery] = useState("");
   const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>({});
-  const [compareSplit, setCompareSplit] = useState(54);
-  const [zoomed, setZoomed] = useState(false);
+  const [compareSplit, setCompareSplit] = useState(50);
+  const [compareLayout, setCompareLayout] = useState<CompareLayout>("wipe");
+  const zoomKey = `${sessionId}|${activeProduct.id}`;
+  const [zoomState, setZoomState] = useState<{
+    key: string;
+    zoomed: boolean;
+    x: number;
+    y: number;
+  }>({ key: zoomKey, zoomed: false, x: 50, y: 36 });
+  const zoomed = zoomState.key === zoomKey ? zoomState.zoomed : false;
+  const panPercent =
+    zoomState.key === zoomKey ? { x: zoomState.x, y: zoomState.y } : { x: 50, y: 36 };
+
+  const setZoomed = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      setZoomState((prev) => {
+        const curZoom = prev.key === zoomKey ? prev.zoomed : false;
+        const val = typeof next === "function" ? next(curZoom) : next;
+        return { key: zoomKey, zoomed: val, x: 50, y: 36 };
+      });
+    },
+    [zoomKey]
+  );
+
+  const [mobileStageExpanded, setMobileStageExpanded] = useState(false);
+  const [detailLightboxState, setDetailLightboxState] = useState<{
+    key: string;
+    index: number | null;
+  }>({ key: zoomKey, index: null });
+  const activeDetailIndex =
+    detailLightboxState.key === zoomKey ? detailLightboxState.index : null;
+  const setActiveDetailIndex = useCallback(
+    (next: number | null | ((prev: number | null) => number | null)) => {
+      setDetailLightboxState((prev) => {
+        const curIdx = prev.key === zoomKey ? prev.index : null;
+        const val = typeof next === "function" ? next(curIdx) : next;
+        return { key: zoomKey, index: val };
+      });
+    },
+    [zoomKey]
+  );
+
+  const [failedDetails, setFailedDetails] = useState<Record<string, boolean>>({});
   const [showFitGuide, setShowFitGuide] = useState(false);
   const [addedFeedback, setAddedFeedback] = useState<string | null>(null);
   const [savedFeedback, setSavedFeedback] = useState(false);
@@ -129,6 +188,7 @@ export function TryNowStudio({
   const lastAttemptKeyRef = useRef("");
   const sheetRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const isScrubbingRef = useRef(false);
 
   const settledProduct =
     layerState.sessionId === sessionId ? layerState.settled : activeProduct;
@@ -151,12 +211,14 @@ export function TryNowStudio({
     [retryToken]
   );
 
-  // Asynchronous double-buffer decode pipeline (executes exactly once per target+retry key)
+  // Asynchronous double-buffer decode pipeline
   useEffect(() => {
     if (!isOpen) {
       lastAttemptKeyRef.current = "";
       return;
     }
+
+    if (viewMode === "details") return;
 
     const rawUrl =
       viewMode === "garment" ? activeProduct.cardImageUrl : activeProduct.outfitImageUrl;
@@ -240,7 +302,7 @@ export function TryNowStudio({
         status: "ready",
       };
     });
-    setAnnouncement(`Now previewing ${activeProduct.name} on model.`);
+    setAnnouncement(`Now previewing ${activeProduct.name}.`);
   }, [activeProduct.name]);
 
   // Body & root scroll locking + initial focus + Escape close
@@ -259,7 +321,11 @@ export function TryNowStudio({
     const handleGlobalKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        if (activeDetailIndex !== null) {
+          setActiveDetailIndex(null);
+        } else {
+          onClose();
+        }
       }
     };
 
@@ -270,7 +336,7 @@ export function TryNowStudio({
       document.body.style.overflow = prevBodyOverflow;
       window.removeEventListener("keydown", handleGlobalKey);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, activeDetailIndex, setActiveDetailIndex]);
 
   // Focus trap inside dialog
   const handleSheetKeyDown = useCallback((e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -326,17 +392,32 @@ export function TryNowStudio({
 
   const handleEquipAndPreview = (item: Product) => {
     equipItem(item);
-    setZoomed(false);
     setRetryToken(0);
     setAnnouncement(`Equipped ${item.name} in ${item.slot} slot.`);
   };
 
   const handleRetryImage = () => {
+    lastAttemptKeyRef.current = "";
     setLayerState((prev) => ({
       ...prev,
       status: "loading",
     }));
     setRetryToken((t) => t + 1);
+  };
+
+  const updatePanFromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!zoomed) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(8, Math.min(92, ((e.clientX - r.left) / r.width) * 100));
+    const y = Math.max(8, Math.min(92, ((e.clientY - r.top) / r.height) * 100));
+    setZoomState({ key: zoomKey, zoomed: true, x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) });
+  };
+
+  const updateSplitFromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width <= 0) return;
+    const pct = ((e.clientX - r.left) / r.width) * 100;
+    setCompareSplit(Math.round(Math.max(8, Math.min(92, pct))));
   };
 
   const filteredPairCatalog = useMemo(() => {
@@ -347,7 +428,8 @@ export function TryNowStudio({
         !q ||
         p.name.toLowerCase().includes(q) ||
         (p.color || "").toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q);
+        p.category.toLowerCase().includes(q) ||
+        p.materials?.some((m) => m.toLowerCase().includes(q));
       return slotOk && queryOk;
     });
   }, [pairSlot, pairQuery]);
@@ -384,13 +466,13 @@ export function TryNowStudio({
             className="trynow-sheet"
             onClick={(e) => e.stopPropagation()}
             onKeyDown={handleSheetKeyDown}
-            initial={prefersReducedMotion ? { opacity: 0, y: 0 } : { y: "100vh", opacity: 0.98 }}
+            initial={prefersReducedMotion ? { opacity: 0, y: 0 } : { y: "100dvh", opacity: 0.99 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0, y: 0 } : { y: "100vh", opacity: 0.96 }}
+            exit={prefersReducedMotion ? { opacity: 0, y: 0 } : { y: "100dvh", opacity: 0.98 }}
             transition={
               prefersReducedMotion
                 ? { duration: 0.01 }
-                : { duration: 0.56, ease: [0.16, 1, 0.3, 1] }
+                : { duration: 0.52, ease: [0.16, 1, 0.3, 1] }
             }
           >
             {/* Screen-reader announcements */}
@@ -404,7 +486,16 @@ export function TryNowStudio({
             </div>
 
             {/* ── Header Bar ───────────────────────────────────── */}
-            <div className="trynow-header">
+            <motion.div
+              className="trynow-header"
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0.01 }
+                  : { delay: 0.08, duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+              }
+            >
               <div className="trynow-header-left">
                 <span className="trynow-live-pill">
                   <span className="live-dot" />
@@ -424,7 +515,7 @@ export function TryNowStudio({
                 <div className="trynow-view-pills" role="tablist" aria-label="Try Now inspection mode">
                   {(
                     [
-                      { id: "model", label: "On Model", mobileLabel: "On Model" },
+                      { id: "model", label: "On Model", mobileLabel: "Model" },
                       { id: "garment", label: "Garment", mobileLabel: "Garment" },
                       { id: "compare", label: "Split", mobileLabel: "Split" },
                       { id: "details", label: "Craft Details", mobileLabel: "Details" },
@@ -435,10 +526,12 @@ export function TryNowStudio({
                       type="button"
                       role="tab"
                       aria-selected={viewMode === mode.id}
+                      aria-label={mode.label}
                       className={`trynow-view-pill ${viewMode === mode.id ? "active" : ""}`}
                       onClick={() => {
                         onViewModeChange(mode.id);
                         setZoomed(false);
+                        setActiveDetailIndex(null);
                       }}
                     >
                       <span className="label-desktop">{mode.label}</span>
@@ -458,38 +551,39 @@ export function TryNowStudio({
                   <X size={18} strokeWidth={1.6} />
                 </button>
               </div>
-            </div>
+            </motion.div>
 
             {/* Stage 4: Main Two-Column / Responsive Body */}
             <motion.div
               className="trynow-body"
-              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={
                 prefersReducedMotion
                   ? { duration: 0.01 }
-                  : { delay: 0.14, duration: 0.36, ease: [0.22, 1, 0.36, 1] }
+                  : { delay: 0.14, duration: 0.34, ease: [0.22, 1, 0.36, 1] }
               }
             >
-              {/* ── LEFT COLUMN: Interactive Fitting Stage ─────── */}
-              <div className="trynow-stage-col">
+              {/* ── LEFT COLUMN: Pinned Visual Fitting Stage ─────── */}
+              <div
+                className={`trynow-stage-col ${mobileStageExpanded ? "is-mobile-expanded" : ""}`}
+              >
                 <div className="trynow-stage-frame">
-                  <div className="studio-crosshairs" aria-hidden="true">
-                    <span className="ch ch-tl">+</span>
-                    <span className="ch ch-tr">+</span>
-                    <span className="ch ch-bl">+</span>
-                    <span className="ch ch-br">+</span>
-                  </div>
-
-                  {/* Top Stage HUD */}
-                  <div className="trynow-stage-hud-top">
+                  {/* Dedicated Top Studio Toolbar (Zero head overlap) */}
+                  <div className="trynow-stage-toolbar">
                     <span className="hud-badge">
                       <CheckCircle2 size={11} className="hud-icon" strokeWidth={2} />
-                      <span>
+                      <span className="hud-label-desktop">
                         {viewMode === "model" && "Verified Model Outfit"}
                         {viewMode === "garment" && "Studio Garment Packshot"}
-                        {viewMode === "compare" && "Garment vs Model Comparison"}
-                        {viewMode === "details" && "Macro Craft & Construction"}
+                        {viewMode === "compare" && "Garment vs Model"}
+                        {viewMode === "details" && "Macro Craft & Weave"}
+                      </span>
+                      <span className="hud-label-mobile">
+                        {viewMode === "model" && "Model 1:1"}
+                        {viewMode === "garment" && "Garment"}
+                        {viewMode === "compare" && "Split"}
+                        {viewMode === "details" && "Craft"}
                       </span>
                     </span>
 
@@ -498,14 +592,40 @@ export function TryNowStudio({
                         <button
                           type="button"
                           className={`trynow-tool-btn ${zoomed ? "active" : ""}`}
-                          onClick={() => setZoomed((z) => !z)}
+                          onClick={() => {
+                            setZoomed((z) => !z);
+                          }}
                           aria-pressed={zoomed}
-                          title={zoomed ? "Reset zoom" : "Inspect silhouette closer"}
+                          title={zoomed ? "Reset magnification" : "Inspect silhouette at 2×"}
                         >
-                          {zoomed ? <ZoomOut size={13} /> : <ZoomIn size={13} />}
-                          <span>{zoomed ? "Fit" : "Zoom"}</span>
+                          {zoomed ? <ZoomOut size={12} /> : <ZoomIn size={12} />}
+                          <span>{zoomed ? "Reset 1×" : "Zoom 2×"}</span>
                         </button>
                       )}
+
+                      {viewMode === "compare" && (
+                        <button
+                          type="button"
+                          className={`trynow-tool-btn ${compareLayout === "side" ? "active" : ""}`}
+                          onClick={() =>
+                            setCompareLayout((m) => (m === "wipe" ? "side" : "wipe"))
+                          }
+                          title="Switch between Wipe Overlay and Side-by-Side 1:1"
+                        >
+                          {compareLayout === "wipe" ? (
+                            <>
+                              <Columns2 size={12} />
+                              <span>1:1 Side</span>
+                            </>
+                          ) : (
+                            <>
+                              <SlidersHorizontal size={12} />
+                              <span>Wipe</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+
                       {equippedProducts.length > 1 && (
                         <button
                           type="button"
@@ -514,175 +634,389 @@ export function TryNowStudio({
                             resetOutfit();
                             equipItem(activeProduct);
                           }}
-                          title="Focus only this piece"
+                          title="Isolate active piece on stage"
                         >
-                          <RotateCcw size={12} />
+                          <RotateCcw size={11} />
                           <span>Isolate</span>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        className="trynow-tool-btn trynow-mobile-expand-btn"
+                        onClick={() => setMobileStageExpanded((v) => !v)}
+                        aria-label={
+                          mobileStageExpanded ? "Compact stage height" : "Expand stage height"
+                        }
+                        title={mobileStageExpanded ? "Compact stage" : "Expand stage"}
+                      >
+                        {mobileStageExpanded ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+                      </button>
                     </div>
                   </div>
 
-                  {/* Loading / Error State Overlays */}
-                  {assetStatus === "loading" && viewMode !== "details" && (
-                    <div className="trynow-loading-pill" role="status" aria-live="polite">
-                      <span className="trynow-spinner" />
-                      <span>Decoding verified imagery…</span>
-                    </div>
-                  )}
-
-                  {assetStatus === "error" && viewMode !== "details" && (
-                    <div className="trynow-error-state" role="alert">
-                      <AlertCircle size={22} />
-                      <strong>Preview image failed to load</strong>
-                      <p>Check your connection or retry loading this verified studio frame.</p>
-                      <button type="button" className="button primary" onClick={handleRetryImage}>
-                        <RefreshCw size={13} />
-                        Retry Load
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Visual Stage Content by Mode */}
-                  {viewMode === "model" && (
-                    <div className={`trynow-canvas ${zoomed ? "is-zoomed" : ""}`}>
-                      <img
-                        src={withRetry(settledProduct.outfitImageUrl)}
-                        alt={`${settledProduct.name} worn on model`}
-                        className="trynow-stage-img base"
-                        draggable={false}
-                      />
-                      {incomingProduct && (
-                        <motion.img
-                          key={`inc-${incomingProduct.id}-${retryToken}`}
-                          src={withRetry(incomingProduct.outfitImageUrl)}
-                          alt={`${incomingProduct.name} worn on model`}
-                          className="trynow-stage-img incoming"
-                          draggable={false}
-                          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.988 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          transition={
-                            prefersReducedMotion
-                              ? { duration: 0.01 }
-                              : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
-                          }
-                          onAnimationComplete={handleCrossfadeComplete}
-                        />
-                      )}
-                      <div className="studio-model-shadow" />
-                    </div>
-                  )}
-
-                  {viewMode === "garment" && (
-                    <div className={`trynow-canvas garment-mode ${zoomed ? "is-zoomed" : ""}`}>
-                      <img
-                        src={activeProduct.cardImageUrl}
-                        alt={`${activeProduct.name} studio packshot`}
-                        className="trynow-stage-img base garment-contain"
-                        draggable={false}
-                      />
-                    </div>
-                  )}
-
-                  {viewMode === "compare" && (
-                    <div className="trynow-compare-wrap">
-                      {/* Right base: Full-length On Model */}
-                      <div className="trynow-compare-layer model-side">
-                        <img
-                          src={activeStageProduct.outfitImageUrl}
-                          alt={`${activeStageProduct.name} on model`}
-                          draggable={false}
-                        />
-                        <span className="compare-label right">On Model</span>
+                  {/* Visual Stage Canvas Container */}
+                  <div
+                    className={`trynow-stage-viewport ${
+                      assetStatus === "error" && viewMode !== "details" ? "is-errored" : ""
+                    }`}
+                  >
+                    {/* Loading Overlay */}
+                    {assetStatus === "loading" && viewMode !== "details" && (
+                      <div className="trynow-loading-pill" role="status" aria-live="polite">
+                        <span className="trynow-spinner" />
+                        <span>Decoding verified studio frame…</span>
                       </div>
-                      {/* Left clipped: Studio Garment */}
-                      <div
-                        className="trynow-compare-layer garment-side"
-                        style={{ clipPath: `inset(0 ${100 - compareSplit}% 0 0)` }}
-                      >
-                        <img
-                          src={activeStageProduct.cardImageUrl}
-                          alt={`${activeStageProduct.name} packshot`}
-                          draggable={false}
-                        />
-                        <span className="compare-label left">Garment</span>
-                      </div>
-                      {/* Divider line & handle */}
-                      <div
-                        className="trynow-compare-divider"
-                        style={{ left: `${compareSplit}%` }}
-                        aria-hidden="true"
-                      >
-                        <span className="divider-knob">
-                          <SlidersHorizontal size={12} />
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={10}
-                        max={90}
-                        value={compareSplit}
-                        onChange={(e) => setCompareSplit(Number(e.target.value))}
-                        className="trynow-compare-range"
-                        aria-label="Compare studio garment and model look"
-                      />
-                    </div>
-                  )}
+                    )}
 
-                  {viewMode === "details" && (
-                    <div className="trynow-details-grid">
-                      {detailCrops.length > 0 ? (
-                        detailCrops.map((src, idx) => (
-                          <figure key={src} className="trynow-detail-tile">
-                            <img
-                              src={src}
-                              alt={`${activeProduct.name} craft detail ${idx + 1}`}
-                              loading="eager"
-                            />
-                            <figcaption>
-                              <span className="mono">0{idx + 1}</span>
-                              <span>
-                                {activeProduct.materials?.[idx] || "Atelier Construction"}
+                    {/* Error State (Clears previous stale image + offers Garment fallback & Retry) */}
+                    {assetStatus === "error" && viewMode !== "details" ? (
+                      <div className="trynow-error-state" role="alert">
+                        <AlertCircle size={24} />
+                        <strong>Verified studio frame failed to load</strong>
+                        <p>
+                          Check your network connection, retry loading this frame, or inspect the
+                          garment packshot directly.
+                        </p>
+                        <div className="trynow-error-actions">
+                          <button type="button" className="button primary" onClick={handleRetryImage}>
+                            <RefreshCw size={13} />
+                            <span>Retry Load</span>
+                          </button>
+                          {viewMode === "model" && (
+                            <button
+                              type="button"
+                              className="button"
+                              onClick={() => {
+                                onViewModeChange("garment");
+                                setRetryToken((t) => t + 1);
+                              }}
+                            >
+                              <span>View Garment Plate</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {viewMode === "model" && (
+                          <div
+                            className={`trynow-portrait-stage ${zoomed ? "is-zoomed" : ""}`}
+                            onPointerMove={updatePanFromPointer}
+                            onClick={() => {
+                              if (!zoomed) setZoomed(true);
+                            }}
+                          >
+                            <div
+                              className="trynow-aspect-frame"
+                              style={
+                                zoomed
+                                  ? {
+                                      transform: "scale(2)",
+                                      transformOrigin: `${panPercent.x}% ${panPercent.y}%`,
+                                    }
+                                  : undefined
+                              }
+                            >
+                              <img
+                                src={withRetry(settledProduct.outfitImageUrl)}
+                                alt={`${settledProduct.name} worn on model`}
+                                className="trynow-stage-img base"
+                                draggable={false}
+                              />
+                              {incomingProduct && (
+                                <motion.img
+                                  key={`inc-${incomingProduct.id}-${retryToken}`}
+                                  src={withRetry(incomingProduct.outfitImageUrl)}
+                                  alt={`${incomingProduct.name} worn on model`}
+                                  className="trynow-stage-img incoming"
+                                  draggable={false}
+                                  initial={
+                                    prefersReducedMotion
+                                      ? { opacity: 0 }
+                                      : { opacity: 0, scale: 0.99 }
+                                  }
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  transition={
+                                    prefersReducedMotion
+                                      ? { duration: 0.01 }
+                                      : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+                                  }
+                                  onAnimationComplete={handleCrossfadeComplete}
+                                />
+                              )}
+                            </div>
+
+                            {zoomed && (
+                              <span className="trynow-zoom-hint mono">
+                                <Move size={11} />
+                                <span>2× Inspect · Move cursor / drag</span>
                               </span>
-                            </figcaption>
-                          </figure>
-                        ))
-                      ) : (
-                        <div className="trynow-canvas">
-                          <img
-                            src={activeProduct.cardImageUrl}
-                            alt={activeProduct.name}
-                            className="trynow-stage-img base garment-contain"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
+                            )}
+                          </div>
+                        )}
 
-                  {/* Bottom Stage HUD: Active Multi-Piece Switching */}
-                  {equippedProducts.length > 0 && (
-                    <div className="trynow-stage-hud-bottom">
-                      <div className="multi-piece-bar">
-                        <div className="multi-piece-label">
-                          <Layers size={10} strokeWidth={1.5} />
-                          <span>Active Look ({equippedProducts.length}):</span>
-                        </div>
-                        <div className="multi-piece-chips">
-                          {equippedProducts.map((p) => {
-                            const isActive = p.id === activeProduct.id;
-                            return (
-                              <button
-                                key={p.id}
-                                type="button"
-                                className={`piece-tab ${isActive ? "active" : ""}`}
-                                onClick={() => setActivePreviewProduct(p)}
+                        {viewMode === "garment" && (
+                          <div
+                            className={`trynow-portrait-stage ${zoomed ? "is-zoomed" : ""}`}
+                            onPointerMove={updatePanFromPointer}
+                            onClick={() => {
+                              if (!zoomed) setZoomed(true);
+                            }}
+                          >
+                            <div
+                              className="trynow-aspect-frame"
+                              style={
+                                zoomed
+                                  ? {
+                                      transform: "scale(2)",
+                                      transformOrigin: `${panPercent.x}% ${panPercent.y}%`,
+                                    }
+                                  : undefined
+                              }
+                            >
+                              <img
+                                src={withRetry(activeProduct.cardImageUrl)}
+                                alt={`${activeProduct.name} studio packshot`}
+                                className="trynow-stage-img base"
+                                draggable={false}
+                              />
+                            </div>
+                            {zoomed && (
+                              <span className="trynow-zoom-hint mono">
+                                <Move size={11} />
+                                <span>2× Inspect · Move cursor / drag</span>
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {viewMode === "compare" && (
+                          compareLayout === "wipe" ? (
+                            <div className="trynow-compare-outer">
+                              <div
+                                className="trynow-compare-wrap"
+                                onPointerDown={(e) => {
+                                  isScrubbingRef.current = true;
+                                  e.currentTarget.setPointerCapture(e.pointerId);
+                                  updateSplitFromPointer(e);
+                                }}
+                                onPointerMove={(e) => {
+                                  if (!isScrubbingRef.current) return;
+                                  updateSplitFromPointer(e);
+                                }}
+                                onPointerUp={() => {
+                                  isScrubbingRef.current = false;
+                                }}
+                                onPointerCancel={() => {
+                                  isScrubbingRef.current = false;
+                                }}
                               >
-                                <span className="piece-dot" />
-                                <span>{p.name}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                                {/* Right base: Normalized 4:5 On Model */}
+                                <div className="trynow-compare-layer model-side">
+                                  <img
+                                    src={withRetry(activeStageProduct.outfitImageUrl)}
+                                    alt={`${activeStageProduct.name} on model`}
+                                    draggable={false}
+                                  />
+                                  <span className="compare-label right">On Model</span>
+                                </div>
+                                {/* Left clipped: Normalized 4:5 Studio Garment */}
+                                <div
+                                  className="trynow-compare-layer garment-side"
+                                  style={{ clipPath: `inset(0 ${100 - compareSplit}% 0 0)` }}
+                                >
+                                  <img
+                                    src={withRetry(activeStageProduct.cardImageUrl)}
+                                    alt={`${activeStageProduct.name} packshot`}
+                                    draggable={false}
+                                  />
+                                  <span className="compare-label left">Garment</span>
+                                </div>
+                                {/* Divider line & handle */}
+                                <div
+                                  className="trynow-compare-divider"
+                                  style={{ left: `${compareSplit}%` }}
+                                  aria-hidden="true"
+                                >
+                                  <span className="divider-knob">
+                                    <SlidersHorizontal size={12} />
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={8}
+                                  max={92}
+                                  value={compareSplit}
+                                  onChange={(e) => setCompareSplit(Number(e.target.value))}
+                                  className="trynow-compare-range"
+                                  aria-label="Compare studio garment and model look"
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="trynow-compare-sidebyside">
+                              <figure className="compare-dual-card">
+                                <span className="compare-label-top mono">01 · Garment</span>
+                                <img
+                                  src={withRetry(activeStageProduct.cardImageUrl)}
+                                  alt={`${activeStageProduct.name} studio packshot`}
+                                />
+                              </figure>
+                              <figure className="compare-dual-card">
+                                <span className="compare-label-top mono">02 · On Model</span>
+                                <img
+                                  src={withRetry(activeStageProduct.outfitImageUrl)}
+                                  alt={`${activeStageProduct.name} worn on model`}
+                                />
+                              </figure>
+                            </div>
+                          )
+                        )}
+
+                        {viewMode === "details" && (
+                          activeDetailIndex !== null && detailCrops[activeDetailIndex] ? (
+                            <div className="trynow-detail-lightbox">
+                              <div className="detail-lightbox-bar">
+                                <button
+                                  type="button"
+                                  className="detail-back-btn"
+                                  onClick={() => setActiveDetailIndex(null)}
+                                >
+                                  <ChevronLeft size={13} />
+                                  <span>All 3 Details</span>
+                                </button>
+                                <span className="mono detail-counter">
+                                  0{activeDetailIndex + 1} / 0{detailCrops.length}
+                                </span>
+                                <div className="detail-nav-arrows">
+                                  <button
+                                    type="button"
+                                    aria-label="Previous craft detail"
+                                    onClick={() =>
+                                      setActiveDetailIndex((i) =>
+                                        i === null
+                                          ? 0
+                                          : (i - 1 + detailCrops.length) % detailCrops.length
+                                      )
+                                    }
+                                  >
+                                    <ChevronLeft size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Next craft detail"
+                                    onClick={() =>
+                                      setActiveDetailIndex((i) =>
+                                        i === null ? 0 : (i + 1) % detailCrops.length
+                                      )
+                                    }
+                                  >
+                                    <ChevronRight size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="detail-lightbox-imgwrap">
+                                <img
+                                  src={detailCrops[activeDetailIndex]}
+                                  alt={`${activeProduct.name} macro detail ${
+                                    activeDetailIndex + 1
+                                  }`}
+                                />
+                              </div>
+                              <div className="detail-lightbox-caption">
+                                <span className="mono">
+                                  0{activeDetailIndex + 1} · Macro Inspection
+                                </span>
+                                <strong>
+                                  {activeProduct.materials?.[activeDetailIndex] ||
+                                    "Atelier Construction"}
+                                </strong>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="trynow-details-grid">
+                              {detailCrops.length > 0 ? (
+                                detailCrops.map((src, idx) => {
+                                  const isTileErr = failedDetails[src];
+                                  return (
+                                    <button
+                                      key={src}
+                                      type="button"
+                                      className="trynow-detail-tile"
+                                      onClick={() => {
+                                        if (!isTileErr) setActiveDetailIndex(idx);
+                                      }}
+                                      aria-label={`Inspect ${
+                                        activeProduct.materials?.[idx] || `detail ${idx + 1}`
+                                      } full screen`}
+                                    >
+                                      {isTileErr ? (
+                                        <div className="detail-tile-error">
+                                          <AlertCircle size={16} />
+                                          <span>Detail unavailable</span>
+                                        </div>
+                                      ) : (
+                                        <img
+                                          src={src}
+                                          alt={`${activeProduct.name} craft detail ${idx + 1}`}
+                                          loading="eager"
+                                          onError={() =>
+                                            setFailedDetails((prev) => ({ ...prev, [src]: true }))
+                                          }
+                                        />
+                                      )}
+                                      <div className="detail-tile-caption">
+                                        <span className="mono">0{idx + 1}</span>
+                                        <span className="detail-cap-text">
+                                          {activeProduct.materials?.[idx] ||
+                                            "Atelier Construction"}
+                                        </span>
+                                        <span className="detail-cap-zoom mono">Inspect →</span>
+                                      </div>
+                                    </button>
+                                  );
+                                })
+                              ) : (
+                                <div className="trynow-portrait-stage">
+                                  <div className="trynow-aspect-frame">
+                                    <img
+                                      src={activeProduct.cardImageUrl}
+                                      alt={activeProduct.name}
+                                      className="trynow-stage-img base"
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        )}
+                      </>
+                    )}
+                  </div>
+
+                  {/* Dedicated Bottom Multi-Piece Bar (Outside stage photo bounds) */}
+                  {equippedProducts.length > 0 && (
+                    <div className="trynow-stage-footer">
+                      <div className="multi-piece-label">
+                        <Layers size={10} strokeWidth={1.5} />
+                        <span>Active Look ({equippedProducts.length}):</span>
+                      </div>
+                      <div className="multi-piece-chips">
+                        {equippedProducts.map((p) => {
+                          const isActive = p.id === activeProduct.id;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              className={`piece-tab ${isActive ? "active" : ""}`}
+                              onClick={() => setActivePreviewProduct(p)}
+                            >
+                              <span className="piece-dot" />
+                              <span>{p.name}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -691,7 +1025,6 @@ export function TryNowStudio({
 
               {/* ── RIGHT COLUMN: Atelier Controls, Sizing & Pairing ── */}
               <div className="trynow-panel-col">
-                {/* Panel Sub-Navigation Tabs */}
                 <div className="trynow-panel-tabs" role="tablist" aria-label="Try Now styling controls">
                   <button
                     type="button"
@@ -722,7 +1055,9 @@ export function TryNowStudio({
                       {/* Piece Price & Wishlist Row */}
                       <div className="trynow-meta-row">
                         <div>
-                          <span className="eyebrow">{activeProduct.category}</span>
+                          <span className="eyebrow">
+                            {activeProduct.category} · {activeProduct.color}
+                          </span>
                           <div className="trynow-price-line">
                             <strong>₹{activeProduct.price.toLocaleString("en-IN")}</strong>
                             {activeProduct.originalPrice && (
@@ -757,7 +1092,7 @@ export function TryNowStudio({
 
                       <p className="trynow-description">{activeProduct.description}</p>
 
-                      {/* Size Selector + Inline Size Fit Guide */}
+                      {/* Size Selector + Highlighted Size Chart */}
                       <div className="trynow-section-block">
                         <div className="trynow-block-head">
                           <span className="eyebrow">Select Size · {currentSize}</span>
@@ -784,6 +1119,7 @@ export function TryNowStudio({
                             </button>
                           ))}
                         </div>
+                        <p className="trynow-fit-note">{fitNoteForSlot(activeProduct.slot)}</p>
 
                         {showFitGuide && (
                           <div className="trynow-fitguide-card">
@@ -804,7 +1140,12 @@ export function TryNowStudio({
                                 </thead>
                                 <tbody>
                                   {SIZE_CHART.bottom.map((row) => (
-                                    <tr key={row.size}>
+                                    <tr
+                                      key={row.size}
+                                      className={
+                                        currentSize === row.size ? "is-selected-row" : ""
+                                      }
+                                    >
                                       <td>{row.size}</td>
                                       <td>{row.waist}</td>
                                       <td>{row.hip}</td>
@@ -825,7 +1166,12 @@ export function TryNowStudio({
                                 </thead>
                                 <tbody>
                                   {SIZE_CHART.upper.map((row) => (
-                                    <tr key={row.size}>
+                                    <tr
+                                      key={row.size}
+                                      className={
+                                        currentSize === row.size ? "is-selected-row" : ""
+                                      }
+                                    >
                                       <td>{row.size}</td>
                                       <td>{row.chest}</td>
                                       <td>{row.shoulder}</td>
@@ -842,9 +1188,18 @@ export function TryNowStudio({
                       {/* Craft & Materials */}
                       {activeProduct.materials && activeProduct.materials.length > 0 && (
                         <div className="trynow-section-block">
-                          <span className="eyebrow" style={{ marginBottom: "8px" }}>
-                            Craft &amp; Composition
-                          </span>
+                          <div className="trynow-block-head">
+                            <span className="eyebrow">Craft &amp; Composition</span>
+                            {detailCrops.length > 0 && viewMode !== "details" && (
+                              <button
+                                type="button"
+                                className="trynow-fitguide-toggle"
+                                onClick={() => onViewModeChange("details")}
+                              >
+                                <span>Inspect Macro Weave →</span>
+                              </button>
+                            )}
+                          </div>
                           <ul className="trynow-materials-list">
                             {activeProduct.materials.map((m) => (
                               <li key={m}>{m}</li>
@@ -926,6 +1281,42 @@ export function TryNowStudio({
                   ) : (
                     /* ── TAB 2: Pair With Look Catalog Browser ── */
                     <div className="trynow-pair-browser">
+                      {/* Compact Live 3-Slot Summary Strip */}
+                      <div className="trynow-pair-look-strip">
+                        {SLOT_ORDER.map(({ slot, label }) => {
+                          const slotItem = outfit[slot];
+                          const isStage = slotItem?.id === activeProduct.id;
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              className={`pair-strip-slot ${slotItem ? "filled" : ""} ${
+                                isStage ? "on-stage" : ""
+                              }`}
+                              onClick={() => {
+                                if (slotItem) {
+                                  setActivePreviewProduct(slotItem);
+                                } else {
+                                  setPairSlot(slot);
+                                }
+                              }}
+                              title={
+                                slotItem
+                                  ? `${label}: ${slotItem.name}`
+                                  : `Filter ${label} pieces`
+                              }
+                            >
+                              {slotItem ? (
+                                <img src={slotItem.cardImageUrl} alt={slotItem.name} />
+                              ) : (
+                                <span className="strip-empty-dot">+</span>
+                              )}
+                              <span>{label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
                       <div className="trynow-pair-search">
                         <Search size={14} strokeWidth={1.6} />
                         <input
@@ -971,25 +1362,51 @@ export function TryNowStudio({
                           const equipped = equippedProducts.some((e) => e.id === item.id);
                           const onStage = item.id === activeProduct.id;
                           return (
-                            <button
+                            <div
                               key={item.id}
-                              type="button"
                               className={`trynow-pair-card ${equipped ? "equipped" : ""} ${
                                 onStage ? "on-stage" : ""
                               }`}
-                              onClick={() => handleEquipAndPreview(item)}
                             >
-                              <div className="pair-thumb">
-                                <img src={item.cardImageUrl} alt={item.name} loading="lazy" />
-                                {onStage && <span className="pair-tag">On Stage</span>}
-                              </div>
-                              <div className="pair-info">
-                                <strong>{item.name}</strong>
-                                <span>
-                                  {item.color} · ₹{item.price.toLocaleString("en-IN")}
-                                </span>
-                              </div>
-                            </button>
+                              <button
+                                type="button"
+                                className="pair-card-select"
+                                onClick={() => handleEquipAndPreview(item)}
+                              >
+                                <div className="pair-thumb">
+                                  <img
+                                    src={item.cardImageUrl}
+                                    alt={item.name}
+                                    loading="lazy"
+                                  />
+                                </div>
+                                <div className="pair-info">
+                                  <div className="pair-info-badges">
+                                    <span className="pair-slot-cat mono">{item.slot}</span>
+                                    {onStage ? (
+                                      <span className="pair-status-tag is-stage">On Stage</span>
+                                    ) : equipped ? (
+                                      <span className="pair-status-tag is-inlook">In Look</span>
+                                    ) : null}
+                                  </div>
+                                  <strong>{item.name}</strong>
+                                  <span>
+                                    {item.color} · ₹{item.price.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+                              </button>
+                              {equipped && (
+                                <button
+                                  type="button"
+                                  className="pair-unequip-btn"
+                                  onClick={() => unequip(item.slot)}
+                                  aria-label={`Remove ${item.name} from look`}
+                                  title="Remove from look"
+                                >
+                                  <X size={12} />
+                                </button>
+                              )}
+                            </div>
                           );
                         })}
                         {filteredPairCatalog.length === 0 && (
@@ -1012,7 +1429,7 @@ export function TryNowStudio({
                   )}
                 </div>
 
-                {/* ── Pinned Bottom Action Bar (Always Visible!) ── */}
+                {/* ── Pinned Bottom Action Bar (Always Visible) ── */}
                 <div className="trynow-action-dock">
                   {addedFeedback && (
                     <div className="trynow-feedback-banner" role="status">

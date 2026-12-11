@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   RotateCcw,
@@ -34,6 +34,7 @@ export function FittingRoom() {
   const [addedNotice, setAddedNotice] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
+  const savedCloseBtnRef = useRef<HTMLButtonElement>(null);
 
   const look = Object.values(outfit).filter(Boolean) as Product[];
   const count = look.length;
@@ -41,15 +42,21 @@ export function FittingRoom() {
 
   useEffect(() => {
     if (!savedDrawerOpen) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const t = window.setTimeout(() => savedCloseBtnRef.current?.focus(), 60);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setSavedDrawerOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      window.clearTimeout(t);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKey);
+      if (prevFocus && document.body.contains(prevFocus)) {
+        prevFocus.focus();
+      }
     };
   }, [savedDrawerOpen]);
 
@@ -230,6 +237,7 @@ export function FittingRoom() {
                   <h3 className="serif">Saved Looks ({savedLooks.length})</h3>
                 </div>
                 <button
+                  ref={savedCloseBtnRef}
                   type="button"
                   className="close-btn"
                   onClick={() => setSavedDrawerOpen(false)}

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { Heart, ShoppingBag, Star, Eye, Check } from "lucide-react";
+import { Heart, ShoppingBag, Star, Eye, Check, Layers } from "lucide-react";
 import type { Product } from "@/types";
 import { useWishlistStore } from "@/store/wishlistStore";
 import { useCartStore } from "@/store/cartStore";
@@ -33,12 +33,15 @@ export function ProductCard({
   product,
   onQuickStage,
   onQuickView,
+  cardDisplay = "garment",
 }: {
   product: Product;
   /** Optional handler for instant studio preview when clicking the card image inside /shop */
   onQuickStage?: (product: Product) => void;
   /** Optional handler for Quick View modal */
   onQuickView?: (product: Product) => void;
+  /** Global card visual angle mode */
+  cardDisplay?: "garment" | "model";
 }) {
   const { openTryNow } = useTryNow();
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
@@ -60,8 +63,31 @@ export function ProductCard({
   };
 
   const handleTryNow = (e: React.MouseEvent<HTMLButtonElement>) => {
-    openTryNow(product, { trigger: e.currentTarget });
+    openTryNow(product, {
+      initialView: cardDisplay === "model" ? "model" : "model",
+      trigger: e.currentTarget,
+    });
   };
+
+  const showModelFirst = cardDisplay === "model";
+
+  const photoMedia = (
+    <div className={`photo-stack ${showModelFirst ? "mode-model" : "mode-garment"}`}>
+      <img
+        data-product-image
+        src={product.cardImageUrl}
+        alt={product.name}
+        className="photo-layer layer-garment"
+        loading="lazy"
+      />
+      <img
+        src={product.outfitImageUrl}
+        alt={`${product.name} worn on model`}
+        className="photo-layer layer-model"
+        loading="lazy"
+      />
+    </div>
+  );
 
   return (
     <article
@@ -75,15 +101,10 @@ export function ProductCard({
             type="button"
             className="photo-btn"
             onClick={() => onQuickStage(product)}
-            aria-label={`Preview ${product.name} in Live Studio`}
+            aria-label={`Stage ${product.name} in Live Preview`}
             title={`Click to stage ${product.name} in Live Preview`}
           >
-            <img
-              data-product-image
-              src={product.cardImageUrl}
-              alt={product.name}
-              loading="lazy"
-            />
+            {photoMedia}
           </button>
         ) : (
           <Link
@@ -91,12 +112,7 @@ export function ProductCard({
             className="photo-btn"
             aria-label={`View ${product.name}`}
           >
-            <img
-              data-product-image
-              src={product.cardImageUrl}
-              alt={product.name}
-              loading="lazy"
-            />
+            {photoMedia}
           </Link>
         )}
 
@@ -110,6 +126,17 @@ export function ProductCard({
         ) : null}
 
         <div className="top-card-actions">
+          {onQuickStage && (
+            <button
+              type="button"
+              className={`quickstage-hint-pill ${isCurrentlyPreviewed ? "active" : ""}`}
+              onClick={() => onQuickStage(product)}
+              title="Stage in Fitting Room"
+              aria-label={`Stage ${product.name} on model`}
+            >
+              <Layers size={11} strokeWidth={1.6} />
+            </button>
+          )}
           {onQuickView && (
             <button
               type="button"
@@ -161,7 +188,7 @@ export function ProductCard({
       </div>
 
       <div className="product-info">
-        <Link href={`/product/${product.slug}`}>
+        <Link href={`/product/${product.slug}`} className="product-title-link">
           <h3>{product.name}</h3>
         </Link>
         <p>

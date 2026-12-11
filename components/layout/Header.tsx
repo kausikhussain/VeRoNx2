@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Heart, Menu, Search, ShoppingBag, Sparkles, UserRound, X } from "lucide-react";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useCartStore } from "@/store/cartStore";
 import { useWishlistStore } from "@/store/wishlistStore";
 import { useTryNow } from "@/components/try-now/TryNowContext";
@@ -26,6 +26,9 @@ export function Header() {
   const [searchQuery, setSearchQuery] = useState("");
   const [scrolled, setScrolled] = useState(false);
 
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const mobileCloseBtnRef = useRef<HTMLButtonElement>(null);
+
   const cartCount = useCartStore((s) => s.items.reduce((a, i) => a + i.quantity, 0));
   const wishlistCount = useWishlistStore((s) => s.ids.length);
 
@@ -38,8 +41,13 @@ export function Header() {
 
   useEffect(() => {
     if (!searchOpen && !menuOpen) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const t = window.setTimeout(() => {
+      if (searchOpen) searchInputRef.current?.focus();
+      else if (menuOpen) mobileCloseBtnRef.current?.focus();
+    }, 50);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setSearchOpen(false);
@@ -48,8 +56,12 @@ export function Header() {
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      window.clearTimeout(t);
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
+      if (prevFocus && document.body.contains(prevFocus)) {
+        prevFocus.focus();
+      }
     };
   }, [searchOpen, menuOpen]);
 
@@ -153,6 +165,7 @@ export function Header() {
           aria-label="Mobile navigation"
         >
           <button
+            ref={mobileCloseBtnRef}
             type="button"
             aria-label="Close menu"
             onClick={() => setMenuOpen(false)}
@@ -214,7 +227,7 @@ export function Header() {
               </button>
             </div>
             <input
-              autoFocus
+              ref={searchInputRef}
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}

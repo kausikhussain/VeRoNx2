@@ -86,11 +86,20 @@ export function ProductDetailActions({ product }: { product: Product }) {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr><td>28</td><td>29 in</td><td>37 in</td><td>30.5 in</td></tr>
-                  <tr><td>30</td><td>31 in</td><td>39 in</td><td>31.0 in</td></tr>
-                  <tr><td>32</td><td>33 in</td><td>41 in</td><td>31.5 in</td></tr>
-                  <tr><td>34</td><td>35 in</td><td>43 in</td><td>32.0 in</td></tr>
-                  <tr><td>36</td><td>37 in</td><td>45 in</td><td>32.5 in</td></tr>
+                  {[
+                    { size: "28", waist: "29 in", hip: "37 in", inseam: "30.5 in" },
+                    { size: "30", waist: "31 in", hip: "39 in", inseam: "31.0 in" },
+                    { size: "32", waist: "33 in", hip: "41 in", inseam: "31.5 in" },
+                    { size: "34", waist: "35 in", hip: "43 in", inseam: "32.0 in" },
+                    { size: "36", waist: "37 in", hip: "45 in", inseam: "32.5 in" },
+                  ].map((r) => (
+                    <tr key={r.size} className={selectedSize === r.size ? "is-selected-row" : ""}>
+                      <td>{r.size}</td>
+                      <td>{r.waist}</td>
+                      <td>{r.hip}</td>
+                      <td>{r.inseam}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             ) : (
@@ -104,10 +113,19 @@ export function ProductDetailActions({ product }: { product: Product }) {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr><td>S</td><td>38 in</td><td>17.5 in</td><td>26.5 in</td></tr>
-                  <tr><td>M</td><td>40 in</td><td>18.3 in</td><td>27.5 in</td></tr>
-                  <tr><td>L</td><td>42 in</td><td>19.1 in</td><td>28.5 in</td></tr>
-                  <tr><td>XL</td><td>44 in</td><td>20.0 in</td><td>29.5 in</td></tr>
+                  {[
+                    { size: "S", chest: "38 in", shoulder: "17.5 in", length: "26.5 in" },
+                    { size: "M", chest: "40 in", shoulder: "18.3 in", length: "27.5 in" },
+                    { size: "L", chest: "42 in", shoulder: "19.1 in", length: "28.5 in" },
+                    { size: "XL", chest: "44 in", shoulder: "20.0 in", length: "29.5 in" },
+                  ].map((r) => (
+                    <tr key={r.size} className={selectedSize === r.size ? "is-selected-row" : ""}>
+                      <td>{r.size}</td>
+                      <td>{r.chest}</td>
+                      <td>{r.shoulder}</td>
+                      <td>{r.length}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             )}
